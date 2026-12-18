@@ -1,4 +1,4 @@
-export const I18N_VERSION = '71447acfe6fd';
+export const I18N_VERSION = 'd4de7405a03d';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -61,6 +61,7 @@ const EN_DICT = {
   "conn.sameDevice": "This is your own desktop. Choose another desktop from the TailRemote menu.",
   "conn.displayGone": "This display is no longer connected.",
   "conn.needScreenPerm": "Enable Screen Recording on the host to view its desktop.",
+  "conn.screenConsent": "Allow remote desktop access on the host to continue.",
   "conn.noDisplay": "No display connected on this device.",
   "conn.activeOtherTab": "This display is active in another tab.",
   "conn.noWebRTC": "This browser does not support WebRTC.",

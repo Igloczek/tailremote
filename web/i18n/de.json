@@ -41,6 +41,7 @@
   "conn.addVirtual": "Virtuellen Bildschirm hinzufügen",
   "conn.sameDevice": "Dies ist Ihr eigener Desktop. Wählen Sie im TailRemote-Menü ein anderes Gerät.",
   "conn.displayGone": "Dieser Bildschirm ist nicht mehr verbunden.",
+  "conn.screenConsent": "Erlaube den Remotezugriff auf dem Host, um fortzufahren.",
   "conn.needScreenPerm": "Aktivieren Sie die Bildschirmaufnahme auf dem Host.",
   "conn.noDisplay": "Kein Bildschirm an diesem Gerät angeschlossen.",
   "conn.activeOtherTab": "Dieser Bildschirm ist in einem anderen Tab aktiv.",

@@ -1,4 +1,5 @@
 #include "tr_input_wayland_internal.h"
+#include "input/tr_input_alt.h"
 /* Linux evdev mouse button codes (<linux/input-event-codes.h>) */
 enum {
     TR_BTN_LEFT   = 0x110,
@@ -391,6 +392,18 @@ tr_input_t *tr_input_create_for_display(const char *display_id) {
         return NULL;
     }
 
+    const tr_input_alt_ops_t *alt = tr_input_alt_active();
+    if (alt) {
+        in->alt_ops = alt;
+        in->alt = alt->create(display_id);
+        if (!in->alt || pthread_mutex_init(&in->lock, NULL) != 0) {
+            if (in->alt) alt->destroy(in->alt);
+            free(in);
+            return NULL;
+        }
+        return in;
+    }
+
     if (display_id && display_id[0]) {
         snprintf(in->target_output_name, sizeof(in->target_output_name), "%s", display_id);
     }
@@ -456,6 +469,10 @@ void tr_input_set_output(tr_input_t *in, const char *display_id) {
     if (!in) {
         return;
     }
+    if (in->alt) {
+        in->alt_ops->set_output(in->alt, display_id);
+        return;
+    }
 
     pthread_mutex_lock(&in->lock);
     if (display_id && display_id[0]) {
@@ -473,6 +490,12 @@ void tr_input_set_output(tr_input_t *in, const char *display_id) {
 
 void tr_input_destroy(tr_input_t *in) {
     if (!in) {
+        return;
+    }
+    if (in->alt) {
+        in->alt_ops->destroy(in->alt);
+        pthread_mutex_destroy(&in->lock);
+        free(in);
         return;
     }
 
@@ -549,6 +572,10 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     if (!in) {
         return;
     }
+    if (in->alt) {
+        in->alt_ops->mouse_move(in->alt, norm_x, norm_y);
+        return;
+    }
 
     if (!isfinite(norm_x)) norm_x = 0.0;
     if (!isfinite(norm_y)) norm_y = 0.0;
@@ -572,6 +599,10 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
 
 void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
     if (!in || button_index > 4u) {
+        return;
+    }
+    if (in->alt) {
+        in->alt_ops->mouse_button(in->alt, button_index, down);
         return;
     }
 
@@ -602,6 +633,10 @@ void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
 
 void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy) {
     if (!in) {
+        return;
+    }
+    if (in->alt) {
+        in->alt_ops->mouse_wheel(in->alt, dx, dy);
         return;
     }
 
@@ -639,6 +674,10 @@ void tr_input_mouse_wheel(tr_input_t *in, double dx, double dy) {
 
 void tr_input_release_all(tr_input_t *in) {
     if (!in) {
+        return;
+    }
+    if (in->alt) {
+        in->alt_ops->release_all(in->alt);
         return;
     }
 
@@ -692,6 +731,7 @@ void tr_input_set_idle_inhibit(tr_input_t *in, bool active) {
     if (!in) {
         return;
     }
+    if (in->alt) return;
 
     pthread_mutex_lock(&in->lock);
     if (in->display && in->idle_mgr && in->compositor) {

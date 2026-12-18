@@ -35,6 +35,8 @@ cmake --build linux/build
 ctest --test-dir linux/build --output-on-failure
 ```
 
+See [KDE Plasma Wayland](KDE.md) for portal dependencies, consent and input tests.
+
 ### Slim WebRTC Source Build (macOS Benchmark / Receiver Harness Only)
 Production macOS, Windows, and Linux builds use the in-tree C `tailrtc/` engine. If you want to run the macOS head-to-head `MediaTransport` benchmark against libwebrtc M158 as a reference receiver:
 

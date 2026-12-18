@@ -41,6 +41,7 @@
   "conn.addVirtual": "仮想ディスプレイを追加",
   "conn.sameDevice": "これは自身のデスクトップです。TailRemote メニューから別のデバイスを選んでください。",
   "conn.displayGone": "このディスプレイは切断されました。",
+  "conn.screenConsent": "続行するには、ホストでリモートデスクトップへのアクセスを許可してください。",
   "conn.needScreenPerm": "ホスト側で「画面収録」権限を許可してください。",
   "conn.noDisplay": "このデバイスにディスプレイが接続されていません。",
   "conn.activeOtherTab": "このディスプレイは別のタブで表示中です。",

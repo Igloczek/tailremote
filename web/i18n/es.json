@@ -41,6 +41,7 @@
   "conn.addVirtual": "Añadir pantalla virtual",
   "conn.sameDevice": "Este es tu propio escritorio. Elige otro equipo en el menú de TailRemote.",
   "conn.displayGone": "Esta pantalla ya no está conectada.",
+  "conn.screenConsent": "Permite el acceso al escritorio remoto en el equipo anfitrión para continuar.",
   "conn.needScreenPerm": "Activa la grabación de pantalla en el host.",
   "conn.noDisplay": "No hay ninguna pantalla conectada en este dispositivo.",
   "conn.activeOtherTab": "Esta pantalla está activa en otra pestaña.",

@@ -17,6 +17,7 @@ pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
+option(TAILREMOTE_ENABLE_PORTAL "Enable the KDE Wayland portal backend when dependencies exist" ON)
 
 set(TR_WL_GENERATED_HDRS "")
 set(TR_WL_GENERATED_SRCS "")
@@ -48,6 +49,7 @@ tr_add_wayland_protocol("${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-virtual-point
 tr_add_wayland_protocol("${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml" "wlr-layer-shell-unstable-v1")
 tr_add_wayland_protocol("${CMAKE_CURRENT_SOURCE_DIR}/protocols/virtual-keyboard-unstable-v1.xml" "virtual-keyboard-unstable-v1")
 tr_add_wayland_protocol("${WAYLAND_PROTOCOLS_DIR}/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml" "idle-inhibit-unstable-v1")
+tr_add_wayland_protocol("${WAYLAND_PROTOCOLS_DIR}/unstable/xdg-output/xdg-output-unstable-v1.xml" "xdg-output-unstable-v1")
 tr_add_wayland_protocol("${WAYLAND_PROTOCOLS_DIR}/stable/xdg-shell/xdg-shell.xml" "xdg-shell")
 
 set(TR_SHARED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../shared")
@@ -110,6 +112,11 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_transfer.c
   src/host/tr_update.c
   src/capture/tr_capture_hypr.c
+  src/capture/tr_capture_portal.c
+  src/capture/tr_pw_video.c
+  src/input/tr_input_portal.c
+  src/portal/tr_backend.c
+  src/portal/tr_portal.c
   src/capture/tr_capture_displays.c
   src/capture/tr_capture_wayland.c
   src/encoder/tr_encoder_nvenc.c
@@ -185,12 +192,41 @@ target_link_libraries(tailremote PRIVATE
   m
 )
 if(PIPEWIRE_FOUND)
+  if(TAILREMOTE_ENABLE_PORTAL)
+    pkg_check_modules(SYSTEMD QUIET IMPORTED_TARGET libsystemd)
+  endif()
+  if(TAILREMOTE_ENABLE_PORTAL AND SYSTEMD_FOUND)
+    target_sources(tailremote PRIVATE src/portal/tr_geometry.c)
+    target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_PORTAL=1)
+    target_link_libraries(tailremote PRIVATE PkgConfig::SYSTEMD)
+  endif()
   target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_PIPEWIRE=1)
   target_link_libraries(tailremote PRIVATE PkgConfig::PIPEWIRE)
 endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  if(TAILREMOTE_ENABLE_PORTAL AND PIPEWIRE_FOUND AND SYSTEMD_FOUND)
+    add_executable(test_portal_input tests/test_portal_input.c src/input/tr_input_portal.c)
+    add_executable(test_portal_session tests/test_portal_session.c src/portal/tr_portal.c
+      src/portal/tr_geometry.c "${CMAKE_CURRENT_BINARY_DIR}/xdg-output-unstable-v1-protocol.c"
+      "${CMAKE_CURRENT_BINARY_DIR}/xdg-output-unstable-v1-client-protocol.h")
+    target_include_directories(test_portal_session PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(test_portal_session PRIVATE PkgConfig::SYSTEMD PkgConfig::WAYLAND_CLIENT)
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    if(DBUS_RUN_SESSION)
+      add_test(NAME test_portal_cancel COMMAND "${DBUS_RUN_SESSION}" -- $<TARGET_FILE:test_portal_session> --mock-cancel)
+      set_tests_properties(test_portal_cancel PROPERTIES TIMEOUT 5)
+    endif()
+    foreach(test IN ITEMS test_portal_input test_portal_session)
+      target_compile_definitions(${test} PRIVATE _GNU_SOURCE TAILREMOTE_HAS_PORTAL=1)
+      target_include_directories(${test} PRIVATE include src)
+      target_compile_options(${test} PRIVATE -Wall -Wextra -Werror)
+      target_link_libraries(${test} PRIVATE pthread)
+      add_test(NAME ${test} COMMAND ${test})
+    endforeach()
+  endif()
+
   add_executable(test_transfer_pacer tests/test_transfer_pacer.c)
   add_test(NAME test_transfer_pacer COMMAND test_transfer_pacer)
 

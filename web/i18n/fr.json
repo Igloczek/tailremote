@@ -41,6 +41,7 @@
   "conn.addVirtual": "Ajouter un écran virtuel",
   "conn.sameDevice": "Il s’agit de votre propre bureau. Choisissez un autre appareil dans le menu TailRemote.",
   "conn.displayGone": "Cet écran n’est plus connecté.",
+  "conn.screenConsent": "Autorisez l’accès au bureau à distance sur l’hôte pour continuer.",
   "conn.needScreenPerm": "Activez l’enregistrement de l’écran sur l’hôte.",
   "conn.noDisplay": "Aucun écran connecté sur cet appareil.",
   "conn.activeOtherTab": "Cet écran est actif dans un autre onglet.",

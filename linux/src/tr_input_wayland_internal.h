@@ -56,8 +56,14 @@ typedef struct tr_input_output {
     char name[64];
 } tr_input_output_t;
 
+struct tr_input_alt_ops_s;
+
 struct tr_input {
     pthread_mutex_t lock;
+
+    /* Portal backend. When set, the Wayland fields are unused. */
+    const struct tr_input_alt_ops_s *alt_ops; /* non-wlroots backend (xdg-desktop-portal) */
+    void *alt;
 
     struct wl_display *display;
     struct wl_registry *registry;

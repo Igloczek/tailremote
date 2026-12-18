@@ -1,0 +1,69 @@
+# KDE Plasma Wayland host
+
+Run the Linux host inside a logged-in KDE Wayland session. The viewer stays
+in the browser. The host uses the RemoteDesktop and ScreenCast portals for
+consent and input, PipeWire for video, and the existing hardware encoder.
+Hyprland sessions keep using the native backend.
+
+## Build and run
+
+In addition to the [Linux build dependencies](DEVELOPMENT.md), install
+the development files for libsystemd and PipeWire. On Arch these come from
+`systemd-libs` and `libpipewire`. Install `xdg-desktop-portal-kde` on
+the host. Check that the session exports `XDG_CURRENT_DESKTOP=KDE` and
+`WAYLAND_DISPLAY`. Run from the repository root.
+
+```sh
+cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build linux/build
+ctest --test-dir linux/build --output-on-failure
+linux/build/tailremote up --web-dir "$PWD/web"
+```
+
+The portal tests appear when both development packages are detected.
+Use `-DTAILREMOTE_ENABLE_PORTAL=OFF` for a native-only build.
+The packaged user unit supports both `plasma-workspace-wayland.target`
+and `hyprland-session.target`. For a one-time test use the foreground
+command above. For an installed host, enabling the unit starts it at login.
+
+## Consent and limitations
+
+1. Open the host URL from another device on the tailnet. The first display
+   query starts the KDE screen-sharing prompt. The viewer waits while the
+   request is pending. Select a monitor and confirm access on the host.
+2. The host requests keyboard and pointer access. If KDE issues a restore
+   token, the host saves it under
+   `$XDG_CONFIG_HOME/tailremote/portal-restore-token` (default
+   `~/.config/tailremote/portal-restore-token`, mode 0600). Keep it private.
+   Closing the viewer leaves sharing available until the host exits or
+   sharing is stopped in KDE.
+3. After cancellation or revocation, restart the host to request access
+   again. Status polling cannot reopen a rejected request.
+4. Set output resolution and scaling before authorization. KWin can retain
+   the original pointer bounds after a mode change. The host checks logical
+   geometry through xdg-output before sending input and stops sharing if
+   the monitor moves or changes size beyond a one-pixel rounding tolerance.
+   Restart the host after changing the display layout.
+
+Only existing monitors are supported. The viewer draws the pointer.
+Virtual displays, remote unlock, and switching to a baked-in cursor during
+a session are unavailable on this backend.
+
+## Manual checks
+
+- Deny the prompt. Verify that neither display enumeration nor repeated
+  browser refreshes cause new prompts. Restart, grant access and check
+  that the viewer connects without refreshing.
+- At 145% scale, click marked targets near each corner, each edge midpoint,
+  and the center. Check dragging, scrolling, typing, modifier release and
+  reconnecting to a static screen.
+- Change the host scale mid-session. Verify that remote clicks stop,
+  then restart the host and repeat the target test at the new scale.
+
+## Attribution
+
+The portal client, capture and input adapters, and PipeWire video consumer
+are adapted from [haclark's Linux port](https://github.com/gooob5/tailremote/tree/ae5ad0c12dc182ce8e6cfe18b2b964153823d5b8),
+including commits `51712b5`, `4f3fd3a` and `4e03c7e`. The adaptation retains
+the project's [AGPL-3.0 license](../LICENSE). It limits backend selection
+to KDE Wayland and adds consent handling, geometry checks and viewer retries.

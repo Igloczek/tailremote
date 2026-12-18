@@ -328,8 +328,15 @@ function startViewer() {
     prefs = null;
     setSuppressAutoReconnect(true);
     try {
-      const status = await api('/api/status');
+      let status = await api('/api/status');
       if (!isSelectionCurrent(generation)) return;
+      while (status.awaitingScreenConsent && !status.sameDevice) {
+        showConnection(t('conn.screenConsent'));
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (!isSelectionCurrent(generation)) return;
+        status = await api('/api/status');
+        if (!isSelectionCurrent(generation)) return;
+      }
       host = status;
       if (completedUpdateVersion && status.update?.current !== completedUpdateVersion) {
         clearCompletedUpdateVersion();

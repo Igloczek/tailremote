@@ -41,6 +41,7 @@
   "conn.addVirtual": "가상 디스플레이 추가",
   "conn.sameDevice": "현재 사용 중인 데스크톱입니다. TailRemote 메뉴에서 다른 기기를 선택하세요.",
   "conn.displayGone": "이 디스플레이의 연결이 끊어졌습니다.",
+  "conn.screenConsent": "계속하려면 호스트에서 원격 데스크톱 액세스를 허용하세요.",
   "conn.needScreenPerm": "호스트에서 화면 기록 권한을 허용하세요.",
   "conn.noDisplay": "이 기기에 연결된 디스플레이가 없습니다.",
   "conn.activeOtherTab": "이 디스플레이는 다른 탭에서 사용 중입니다.",

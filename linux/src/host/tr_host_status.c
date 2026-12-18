@@ -1,4 +1,6 @@
+#include "portal/tr_portal.h"
 #include "tr_host_internal.h"
+#include "capture/tr_capture_alt.h"
 #include "tr_settings.h"
 #include "wol/tr_wol.h"
 
@@ -36,6 +38,13 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     tr_display_t displays[TR_MAX_DISPLAYS];
     int disp_count = tr_capture_list_displays(displays, TR_MAX_DISPLAYS);
     if (disp_count < 0) disp_count = 0;
+#ifdef TAILREMOTE_HAS_PORTAL
+    bool awaiting_consent = disp_count == 0 && tr_portal_pending();
+    /* Consent may have completed between listing and checking the request. */
+    if (!awaiting_consent && disp_count == 0 && tr_portal_session_alive()) {
+        disp_count = tr_capture_list_displays(displays, TR_MAX_DISPLAYS);
+    }
+#endif
 
     bool local = tr_host_is_local_request(host, req, is_direct_req);
     bool hevc = tr_encoder_supports_hevc();
@@ -47,6 +56,9 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     pthread_mutex_lock(&host->mu);
     tr_jb_kv_str(&jb, "name", host->hostname);
     tr_jb_kv_str(&jb, "platform", "linux");
+#ifdef TAILREMOTE_HAS_PORTAL
+    if (awaiting_consent) tr_jb_kv_bool(&jb, "awaitingScreenConsent", true);
+#endif
     tr_jb_kv_str(&jb, "deviceType", host->device_type ? host->device_type : "desktop");
     tr_jb_kv_str(&jb, "language", "en");
     tr_jb_kv_str(&jb, "url", host->url);
@@ -75,9 +87,10 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     tr_jb_kv_str(&jb, "networkError", host->ts.error);
     tr_jb_kv_bool(&jb, "launchAtLogin", false);
     tr_jb_kv_bool(&jb, "remoteUnlock", false);
-    tr_jb_kv_bool(&jb, "displayModes", true);
-    tr_jb_kv_bool(&jb, "virtualDisplays", true);
-    tr_jb_kv_bool(&jb, "virtualDisplayDriverInstalled", true);
+    bool can_manage_displays = tr_display_alt_active() == NULL;
+    tr_jb_kv_bool(&jb, "displayModes", can_manage_displays);
+    tr_jb_kv_bool(&jb, "virtualDisplays", can_manage_displays);
+    tr_jb_kv_bool(&jb, "virtualDisplayDriverInstalled", can_manage_displays);
 
     tr_jb_kv_arr_begin(&jb, "sessions");
     for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
