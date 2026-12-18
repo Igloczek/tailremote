@@ -237,6 +237,7 @@ final class MediaEngine {
                 hevcLevel: hevcLevel,
                 audio: audio,
                 hostIPs: hostIPs,
+                lanIPs: DirectNetwork.autoLANAddresses(for: viewer),
                 direct: direct,
                 fixedBenchmarkBitrateBps: fixedRateBps
             )

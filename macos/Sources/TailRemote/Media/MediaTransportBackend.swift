@@ -14,6 +14,7 @@ struct MediaTransportOfferOptions {
     let hevcLevel: Int?
     let audio: Bool
     let hostIPs: [String]
+    let lanIPs: [String]
     let direct: Bool
     let fixedBenchmarkBitrateBps: Int?
 
@@ -26,6 +27,7 @@ struct MediaTransportOfferOptions {
         hevcLevel: Int? = nil,
         audio: Bool = false,
         hostIPs: [String],
+        lanIPs: [String] = [],
         direct: Bool = false,
         fixedBenchmarkBitrateBps: Int? = nil
     ) {
@@ -37,6 +39,7 @@ struct MediaTransportOfferOptions {
         self.hevcLevel = hevcLevel
         self.audio = audio
         self.hostIPs = hostIPs
+        self.lanIPs = direct ? [] : lanIPs
         self.direct = direct
         self.fixedBenchmarkBitrateBps = fixedBenchmarkBitrateBps
     }

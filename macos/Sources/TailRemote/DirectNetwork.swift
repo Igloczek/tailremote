@@ -90,6 +90,7 @@ struct DirectNetworkInterface: Equatable, Sendable {
     let name: String
     let address: String
     let label: String
+    var netmask: UInt32? = nil
 }
 
 enum DirectNetwork {
@@ -265,7 +266,12 @@ enum DirectNetwork {
 
             let name = String(cString: current.pointee.ifa_name)
             let kind = classify(ip: ip, interfaceName: name)
-            results.append(DirectNetworkInterface(name: name, address: ip, label: "\(kind) · \(ip)"))
+            let mask = current.pointee.ifa_netmask.map {
+                $0.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                    UInt32(bigEndian: $0.pointee.sin_addr.s_addr)
+                }
+            }
+            results.append(DirectNetworkInterface(name: name, address: ip, label: "\(kind) · \(ip)", netmask: mask))
         }
 
         return results.insertionSorted { lhs, rhs in
@@ -275,6 +281,29 @@ enum DirectNetwork {
             if lhs.name != rhs.name { return lhs.name < rhs.name }
             return lhs.address < rhs.address
         }
+    }
+
+    /// CurAddr can be a NAT gateway, an IPv6 endpoint or absent. Use it only
+    /// to order local interfaces. Authenticated ICE determines reachability.
+    static func autoLANAddresses(for viewer: TSAccess.Node?, interfaces: () -> [DirectNetworkInterface] = interfaces) -> [String] {
+        guard let viewer else { return [] }
+        let hint = viewer.CurAddr.map(stripPort).flatMap(parsePeerAddress)
+        var preferred = [String]()
+        var others = [String]()
+        for interface in interfaces() {
+            let name = interface.name
+            guard name.hasPrefix("en"), name.count > 2,
+                  name.utf8.dropFirst(2).allSatisfy({ (48...57).contains($0) }),
+                  case let .v4(ip) = parsePeerAddress(interface.address),
+                  ip >> 24 == 10 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8 else { continue }
+            if case let .v4(peer) = hint, let mask = interface.netmask, mask != 0,
+               (ip & mask) == (peer & mask) {
+                preferred.append(interface.address)
+            } else {
+                others.append(interface.address)
+            }
+        }
+        return Array((preferred + others).prefix(4))
     }
 
     static func resolveHostIP(hostHeader: String?, clientIP: String?) -> String? {
