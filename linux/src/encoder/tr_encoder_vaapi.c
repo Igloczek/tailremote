@@ -283,6 +283,7 @@ void *tr_vaapi_create(const tr_encoder_cfg_t *cfg, tr_packet_cb on_pkt, void *us
     enc->on_pkt           = on_pkt;
     enc->userdata         = userdata;
     enc->first_frame      = true;
+    enc->hevc_ctu_depth   = 3; /* 64x64 CTU */
     snprintf(enc->backend_tag, sizeof(enc->backend_tag), "%s",
              cfg->codec == TR_CODEC_HEVC ? "vaapi_hevc" : "vaapi_h264");
 
@@ -297,6 +298,21 @@ void *tr_vaapi_create(const tr_encoder_cfg_t *cfg, tr_packet_cb on_pkt, void *us
                                &enc->rc_mode, &enc->packed_hdr_caps)) {
         tr_vaapi_destroy(enc);
         return NULL;
+    }
+
+    /* Legacy Intel iHD EncSlice devices (e.g. UHD 630) require 32x32 CTUs
+     * but do not expose block limits. Keep 64x64 on other legacy drivers. */
+    if (enc->codec == TR_CODEC_HEVC) {
+        VAConfigAttrib blocks = { VAConfigAttribEncHEVCBlockSizes, VA_ATTRIB_NOT_SUPPORTED };
+        VAStatus status = enc->libs.vaGetConfigAttributes(enc->dpy, enc->va_profile,
+                                                         enc->va_entrypoint, &blocks, 1);
+        if (status == VA_STATUS_SUCCESS && blocks.value != VA_ATTRIB_NOT_SUPPORTED) {
+            /* VAConfigAttribValEncHEVCBlockSizes.log2_max_coding_tree_block_size_minus3 */
+            if ((blocks.value & 3U) == 2U) enc->hevc_ctu_depth = 2;
+        } else if (enc->va_entrypoint == VAEntrypointEncSlice && enc->libs.vaQueryVendorString) {
+            const char *vendor = enc->libs.vaQueryVendorString(enc->dpy);
+            if (vendor && strstr(vendor, "Intel iHD")) enc->hevc_ctu_depth = 2;
+        }
     }
 
     uint32_t max_pic_w = 0;

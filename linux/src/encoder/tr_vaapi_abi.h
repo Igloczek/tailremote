@@ -59,6 +59,7 @@ typedef enum {
     VAConfigAttribEncMaxRefFrames   = 13,
     VAConfigAttribMaxPictureWidth   = 18,
     VAConfigAttribMaxPictureHeight  = 19,
+    VAConfigAttribEncHEVCBlockSizes = 51,
 } VAConfigAttribType;
 
 typedef struct _VAConfigAttrib {

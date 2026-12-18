@@ -80,6 +80,7 @@ typedef struct tr_vaapi_ctx {
     VAEntrypoint va_entrypoint;
     uint32_t     rc_mode;
     uint32_t     packed_hdr_caps;
+    uint8_t      hevc_ctu_depth; /* log2(CTU size / 8x8 minimum coding block) */
 
     VASurfaceID  input_surface;
     VASurfaceID  recon_surfaces[2];
@@ -147,6 +148,6 @@ size_t tr_vaapi_pack_h264_slice_hdr(const tr_vaapi_ctx_t *enc, bool is_idr,
                                     uint8_t *out, size_t out_cap, uint32_t *out_bits);
 size_t tr_vaapi_pack_hevc_vps(const tr_vaapi_ctx_t *enc, uint8_t *out, size_t out_cap);
 size_t tr_vaapi_pack_hevc_sps(const tr_vaapi_ctx_t *enc, uint8_t *out, size_t out_cap);
-size_t tr_vaapi_pack_hevc_pps(uint8_t *out, size_t out_cap);
+size_t tr_vaapi_pack_hevc_pps(const tr_vaapi_ctx_t *enc, uint8_t *out, size_t out_cap);
 size_t tr_vaapi_pack_hevc_slice_hdr(const tr_vaapi_ctx_t *enc, bool is_idr,
                                     uint8_t *out, size_t out_cap, uint32_t *out_bits);
