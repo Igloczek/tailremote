@@ -15,6 +15,9 @@ optdepends=(
     'tailscale: Tailnet HTTPS access'
     'x264: software H.264 encoder fallback'
 )
+if [[ ${TAILREMOTE_KDE_TRAY:-OFF} == ON ]]; then
+    depends+=('qt6-base' 'kstatusnotifieritem')
+fi
 install=tailremote.install
 options=('!debug')
 
@@ -27,6 +30,7 @@ build() {
     export CFLAGS CXXFLAGS
     cmake -S "${root}/linux" -B "${srcdir}/build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
+        -DTAILREMOTE_KDE_TRAY="${TAILREMOTE_KDE_TRAY:-OFF}" \
         -DTAILREMOTE_VERSION="${pkgver}"
     cmake --build "${srcdir}/build"
 }
@@ -38,6 +42,11 @@ check() {
 package() {
     local root="${TAILREMOTE_SRC_DIR:-${startdir}/../../..}"
     install -Dm755 "${srcdir}/build/tailremote" "${pkgdir}/usr/bin/tailremote"
+    if [[ ${TAILREMOTE_KDE_TRAY:-OFF} == ON ]]; then
+        install -Dm755 "${srcdir}/build/tailremote-tray" "${pkgdir}/usr/bin/tailremote-tray"
+        install -Dm644 "${root}/linux/packaging/tailremote-tray.desktop" \
+            "${pkgdir}/usr/share/tailremote/tailremote-tray.desktop"
+    fi
     strip --strip-all -R .comment -R .note.gnu.gold-version -R .note.ABI-tag \
         "${pkgdir}/usr/bin/tailremote"
     install -Dm644 "${root}/linux/packaging/tailremote-host.service" \

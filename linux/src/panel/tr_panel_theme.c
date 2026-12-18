@@ -232,6 +232,50 @@ bool tr_panel_query_portal_appearance(tr_portal_appearance_t *out) {
 #endif
 }
 
+static bool kde_config_dir(char *buf, size_t size) {
+    const char *base = getenv("XDG_CONFIG_HOME");
+    const char *home = getenv("HOME");
+    if (!base || base[0] != '/') base = NULL;
+    if (!base && (!home || !*home)) return false;
+    int n = snprintf(buf, size, "%s%s", base ? base : home, base ? "" : "/.config");
+    return n > 0 && (size_t)n < size;
+}
+
+static bool read_kde_colors(const char *path, tr_omarchy_theme_t *out) {
+    FILE *file = fopen(path, "r");
+    if (!file) return false;
+    tr_omarchy_theme_t theme = { .theme_name = "KDE" };
+    char line[512], section[64] = "";
+    while (fgets(line, sizeof(line), file)) {
+        if (line[0] == '[') {
+            section[0] = 0;
+            (void)sscanf(line, "[%63[^]]", section);
+            continue;
+        }
+        unsigned r, g, b;
+        char key[64], extra;
+        if (sscanf(line, "%63[^=]=%3u, %3u, %3u %c", key, &r, &g, &b, &extra) != 4 ||
+            r > 255 || g > 255 || b > 255) continue;
+        char *dest = NULL;
+        if (!strcmp(section, "Colors:Window")) {
+            if (!strcmp(key, "BackgroundNormal")) dest = theme.bg;
+            if (!strcmp(key, "ForegroundNormal")) dest = theme.fg;
+            if (!strcmp(key, "ForegroundPositive")) dest = theme.color2;
+            if (!strcmp(key, "ForegroundNegative")) dest = theme.color1;
+            if (!strcmp(key, "ForegroundNeutral")) dest = theme.color3;
+        } else if (!strcmp(key, "BackgroundNormal")) {
+            if (!strcmp(section, "Colors:Selection")) dest = theme.accent;
+            if (!strcmp(section, "Colors:View")) dest = theme.surface;
+        }
+        if (dest) snprintf(dest, sizeof(theme.bg), "#%02x%02x%02x", r, g, b);
+    }
+    fclose(file);
+    if (!theme.bg[0] || !theme.fg[0]) return false;
+    theme.detected = true;
+    *out = theme;
+    return true;
+}
+
 void tr_panel_load_theme(const char *explicit_theme_path, tr_omarchy_theme_t *out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));
@@ -244,6 +288,12 @@ void tr_panel_load_theme(const char *explicit_theme_path, tr_omarchy_theme_t *ou
     tr_desktop_env_t desktop = tr_panel_detect_desktop_env(
         getenv("XDG_CURRENT_DESKTOP"), getenv("HYPRLAND_INSTANCE_SIGNATURE"));
 
+    if (desktop == TR_DESKTOP_KDE) {
+        char dir[PATH_MAX], path[PATH_MAX];
+        if (kde_config_dir(dir, sizeof(dir)) &&
+            snprintf(path, sizeof(path), "%s/kdeglobals", dir) < (int)sizeof(path) &&
+            read_kde_colors(path, out)) return;
+    }
     if (desktop == TR_DESKTOP_OMARCHY_HYPR && tr_omarchy_read_theme(out)) {
         return;
     }
@@ -298,7 +348,20 @@ void tr_panel_theme_watch_init(tr_wl_panel_t *p) {
     p->wd_omarchy = -1;
     p->wd_current = -1;
     p->wd_theme = -1;
-    if (!tr_panel_is_omarchy_session() || (p->cfg.theme_path && p->cfg.theme_path[0])) {
+    if (p->cfg.theme_path && p->cfg.theme_path[0]) return;
+    p->kde_watch = tr_panel_detect_desktop_env(getenv("XDG_CURRENT_DESKTOP"),
+                                                getenv("HYPRLAND_INSTANCE_SIGNATURE")) == TR_DESKTOP_KDE;
+    if (p->kde_watch) {
+        if (!kde_config_dir(p->config_base, sizeof(p->config_base))) return;
+        p->inotify_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        if (p->inotify_fd >= 0) {
+            /* Plasma replaces kdeglobals atomically. Watch its parent directory. */
+            p->wd_theme = inotify_add_watch(p->inotify_fd, p->config_base,
+                IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE);
+        }
+        return;
+    }
+    if (!tr_panel_is_omarchy_session()) {
         return;
     }
     if (!tr_omarchy_resolve_base(p->config_base, sizeof(p->config_base))) {
@@ -328,6 +391,12 @@ void tr_panel_theme_watch_handle(tr_wl_panel_t *p) {
                 const struct inotify_event *ev = (const struct inotify_event *)(buf + off);
                 size_t event_size = sizeof(*ev) + ev->len;
                 if (event_size > (size_t)n - off) break;
+                if (p->kde_watch) {
+                    if ((ev->mask & IN_Q_OVERFLOW) || (ev->len && !strcmp(ev->name, "kdeglobals")))
+                        changed = true;
+                    off += event_size;
+                    continue;
+                }
                 if (ev->mask & (IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE |
                                 IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF | IN_ATTRIB | IN_Q_OVERFLOW)) {
                     batch_changed = true;

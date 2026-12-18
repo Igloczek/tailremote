@@ -610,3 +610,23 @@ if(LIBEI_FOUND AND SYSTEMD_FOUND)
     endif()
   endforeach()
 endif()
+
+# Keep the C host independent of Qt on non-Plasma desktops.
+option(TAILREMOTE_KDE_TRAY "Build the Plasma status notifier" OFF)
+if(TAILREMOTE_KDE_TRAY)
+  enable_language(CXX)
+  find_package(Qt6 REQUIRED COMPONENTS Widgets DBus)
+  find_package(KF6StatusNotifierItem REQUIRED)
+  add_executable(tailremote-tray src/kde/tray.cpp)
+  target_compile_features(tailremote-tray PRIVATE cxx_std_17)
+  target_link_libraries(tailremote-tray PRIVATE Qt6::Widgets Qt6::DBus KF6::StatusNotifierItem)
+endif()
+
+if(BUILD_TESTING)
+  add_executable(test_panel tests/test_panel.c src/panel/tr_panel_layout.c
+    src/panel/tr_panel_theme.c src/tr_omarchy.c)
+  target_include_directories(test_panel PRIVATE include src "${TR_SHARED_DIR}")
+  target_compile_definitions(test_panel PRIVATE _GNU_SOURCE)
+  target_link_libraries(test_panel PRIVATE m)
+  add_test(NAME test_panel COMMAND test_panel)
+endif()

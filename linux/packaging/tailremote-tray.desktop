@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=TailRemote Tray
+Exec=/usr/bin/tailremote-tray
+Icon=tailremote
+OnlyShowIn=KDE;
+Terminal=false

@@ -77,11 +77,12 @@ typedef struct {
     tr_hit_t pressed;
     uint32_t kbd_mods;
 
-    /* Live Omarchy theme inotify */
+    /* Live panel theme inotify */
     int inotify_fd;
     int wd_omarchy;
     int wd_current;
     int wd_theme;
+    bool kde_watch;
     char config_base[PATH_MAX];
 
     /* UI state */
