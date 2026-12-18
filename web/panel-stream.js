@@ -8,7 +8,11 @@ import { canSwapCtrlCmd } from './input.js';
 export function selectedLanCandidate(report, pair) {
   const remote = pair?.remoteCandidateId && report.get(pair.remoteCandidateId);
   if (remote?.candidateType !== 'host' || pair.state !== 'succeeded') return false;
-  const octets = (remote.address || remote.ip || '').split('.');
+  return isPrivateIPv4(remote.address || remote.ip || '');
+}
+
+export function isPrivateIPv4(address) {
+  const octets = address.split('.');
   if (octets.length !== 4 || octets.some((n) => !/^\d{1,3}$/.test(n) || Number(n) > 255)) return false;
   const [a, b] = octets.map(Number);
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);

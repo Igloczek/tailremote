@@ -11,7 +11,7 @@ globalThis.document ??= {
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 
-const { summarizeRtcStats, readInboundVideoDiag } = await import('../web/session.js');
+const { applyViewerAnswer, summarizeRtcStats, readInboundVideoDiag } = await import('../web/session.js');
 const { resolveHostCaptureCause } = await import('../web/overlay.js');
 
 test('summarizeRtcStats formats succeeded pair and redacts IP addresses and ports', () => {
@@ -102,4 +102,28 @@ test('LAN media path overrides only Tailscale status for selected private host p
     assert.equal(selectedLanCandidate(report, pair), false);
   }
   assert.equal(formatNetworkPath(mediaNetworkPath('relay:fra', false)), 'DERP (fra)');
+});
+
+test('viewer gives LAN the first check and keeps tunnel-only answers intact', async () => {
+  const host = ip => `a=candidate:1 1 udp 100 ${ip} 27490 typ host\r\n`;
+  const base = 'm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=ice-options:trickle\r\n';
+  const fallback = host('100.125.86.124') + host('fd7a:115c:a1e0::123') + 'a=end-of-candidates\r\n';
+  const pc = Object.assign(new EventTarget(), {
+    iceConnectionState: 'connected',
+    setRemoteDescription({sdp}) { this.sdp = sdp; },
+    added: [],
+    addIceCandidate(c) { this.added.push(c); },
+  });
+  await applyViewerAnswer(pc, base + fallback);
+  assert.equal(pc.sdp, base + fallback);
+  const lan = base + host('192.168.1.10');
+  await applyViewerAnswer(pc, lan + fallback);
+  assert.equal(pc.sdp, lan);
+  assert.deepEqual(pc.added, [null]);
+  pc.iceConnectionState = 'checking';
+  pc.added = [];
+  await applyViewerAnswer(pc, lan + fallback);
+  assert.equal(pc.sdp, lan);
+  assert.deepEqual(pc.added.map(c => c?.candidate.split(' ')[4]), ['100.125.86.124', 'fd7a:115c:a1e0::123', undefined]);
+  assert.equal(pc.added[0].sdpMLineIndex, 0);
 });
