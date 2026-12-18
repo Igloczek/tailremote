@@ -14,9 +14,6 @@ final class HubViewController: NSViewController {
     )
 
     // Titlebar controls
-    let titlebarTabsContainer = ThemedView(style: .fill(.labelColor, alpha: 0.06))
-    var tailscaleTabBtn: ShareTabButton!
-    var directTabBtn: ShareTabButton!
     let statusPill = ThemedView(pill: true)
     private let statusDot = HubTheme.makeDot(size: 7, color: .systemGreen)
     let statusLabel = HubTheme.makeLabel("", size: 12, weight: .semibold)
@@ -99,20 +96,11 @@ final class HubViewController: NSViewController {
         titlebarContainer.addSubview(titlebarBar)
         rootView.addSubview(titlebarContainer)
 
-        tailscaleTabBtn = ShareTabButton(title: "Tailscale") { [weak self] in self?.model.shareTab = .tailscale }
-        directTabBtn = ShareTabButton(title: "LAN / VPN") { [weak self] in self?.model.shareTab = .direct }
-        titlebarTabsContainer.layer?.cornerRadius = 8
-        titlebarTabsContainer.layer?.cornerCurve = .continuous
-        let tabsStack = HubTheme.makeStack([tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 2)
-        titlebarTabsContainer.addSubview(tabsStack)
-        tabsStack.pinEdges(to: titlebarTabsContainer, inset: 2)
-
         // Status pill
         let statusStack = HubTheme.makeStack([statusDot, statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 6)
         statusPill.addSubview(statusStack)
         statusStack.pinEdges(to: statusPill, horizontal: 10, vertical: 5)
 
-        titlebarBar.addSubview(titlebarTabsContainer)
         titlebarBar.addSubview(statusPill)
 
         NSLayoutConstraint.activate([
@@ -126,10 +114,6 @@ final class HubViewController: NSViewController {
             titlebarBar.trailingAnchor.constraint(equalTo: titlebarContainer.trailingAnchor),
             titlebarBar.heightAnchor.constraint(equalToConstant: 36),
 
-            titlebarTabsContainer.centerXAnchor.constraint(equalTo: titlebarBar.centerXAnchor),
-            titlebarTabsContainer.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor),
-
-            statusPill.leadingAnchor.constraint(greaterThanOrEqualTo: titlebarTabsContainer.trailingAnchor, constant: 8),
             statusPill.trailingAnchor.constraint(equalTo: titlebarBar.trailingAnchor, constant: -13),
             statusPill.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor)
         ])
@@ -272,13 +256,8 @@ final class HubViewController: NSViewController {
         let lang = AppLanguage.shared
         let permissionsReady = state.screenRecording && state.accessibility
 
-        // Titlebar tabs & right controls
         let tsActive = state.remoteURL != nil && state.networkError == nil
         let dnActive = state.directEnabled && state.directError == nil
-        tailscaleTabBtn.update(selected: state.shareTab == .tailscale, active: tsActive)
-        directTabBtn.update(selected: state.shareTab == .direct, active: dnActive)
-        titlebarTabsContainer.isHidden = !permissionsReady
-
         let online = tsActive || dnActive
         let ready = online && permissionsReady
         statusLabel.stringValue = !online
@@ -301,7 +280,7 @@ final class HubViewController: NSViewController {
             directCard.closePortPopover()
             permissionsBanner.update(state: state, lang: lang)
         } else {
-            let showTailscale = state.shareTab == .tailscale
+            let showTailscale = !state.showDirectShare
             tailscaleCard.view.isHidden = !showTailscale
             directCard.view.isHidden = showTailscale
             if showTailscale {

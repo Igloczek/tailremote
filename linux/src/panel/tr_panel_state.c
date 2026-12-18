@@ -561,6 +561,7 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
         st->display_count = (n > 0) ? n : 0;
     }
 
+    st->tailscale_missing = !fuzz_mode && !tr_tailscale_is_installed();
     /* Collect local non-loopback IPv4 interfaces for Direct Network (LAN / VPN) */
     st->direct_addr_count = tr_tailscale_local_ipv4s(st->direct_addrs, 8);
     if (st->direct_addr_index >= st->direct_addr_count) {
@@ -597,6 +598,7 @@ void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
     if (src->version[0]) snprintf(dst->version, sizeof(dst->version), "%s", src->version);
     snprintf(dst->network_error, sizeof(dst->network_error), "%s", src->network_error);
 
+    dst->tailscale_missing = src->tailscale_missing;
     dst->host_running = src->host_running;
     dst->display_count = src->display_count;
     dst->launch_at_login = src->launch_at_login;
@@ -659,7 +661,6 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
                  "https://github.com/LewisOrton/tailremote/releases/tag/v%s", preview_upd);
     }
 
-    st->share_tab = TR_TAB_TAILSCALE;
     st->direct_enabled = false;
     st->direct_port = 7444;
     snprintf(st->direct_token, sizeof(st->direct_token), "a8f3c92e1b4d7065");

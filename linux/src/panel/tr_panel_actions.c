@@ -572,20 +572,6 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_CLOSE_BTN:
         p->running = false;
         break;
-    case TR_HIT_TAB_TAILSCALE:
-        if (p->state.share_tab != TR_TAB_TAILSCALE) {
-            p->state.share_tab = TR_TAB_TAILSCALE;
-            if (p->cfg.fuzz_steps == 0) (void)tr_settings_save_share_tab_is_direct(false);
-            tr_panel_relayout(p);
-        }
-        break;
-    case TR_HIT_TAB_DIRECT:
-        if (p->state.share_tab != TR_TAB_DIRECT) {
-            p->state.share_tab = TR_TAB_DIRECT;
-            if (p->cfg.fuzz_steps == 0) (void)tr_settings_save_share_tab_is_direct(true);
-            tr_panel_relayout(p);
-        }
-        break;
     case TR_HIT_COPY_BTN:
     case TR_HIT_QR_BADGE:
         tr_panel_action_copy_url(p);

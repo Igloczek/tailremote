@@ -165,9 +165,10 @@ enum UITestHarness {
         check(vc.permissionsBanner.view.isHidden && !vc.shareCard.isHidden, "smoke-share")
         check(!vc.peersCard.isHidden && vc.emptyCard.isHidden, "smoke-peers")
 
-        check(vc.directTabBtn.control.accessibilityPerformPress(), "smoke-tab-direct")
+        check(!vc.tailscaleCard.view.isHidden && vc.directCard.view.isHidden, "smoke-tailnet")
+        model.remoteURL = nil
         win.layoutIfNeeded()
-        check(model.shareTab == .direct && !vc.directCard.view.isHidden, "smoke-tab-direct-state")
+        check(vc.tailscaleCard.view.isHidden && !vc.directCard.view.isHidden, "smoke-direct")
 
         check(vc.directCard.portPill.accessibilityPerformPress(), "smoke-popover-open")
         pump(0.02)
@@ -197,9 +198,9 @@ enum UITestHarness {
         pump(0.02)
         check(vc.directCard.portPill.accessibilityPerformPress(), "smoke-disabled-popover-close")
 
-        check(vc.tailscaleTabBtn.control.accessibilityPerformPress(), "smoke-tab-ts")
+        model.remoteURL = "https://smoke-mac.ts.net:7443"
         win.layoutIfNeeded()
-        check(model.shareTab == .tailscale && !vc.tailscaleCard.view.isHidden, "smoke-tab-ts-state")
+        check(!vc.tailscaleCard.view.isHidden && vc.directCard.view.isHidden, "smoke-tailnet-restored")
 
         let prevConnections = model.connections
         model.connections = 1
@@ -366,8 +367,7 @@ enum UITestHarness {
             case 3:
                 if isOpen && model.screenRecording && model.accessibility {
                     let toTailscale = (nextRand(&state) & 1) == 0
-                    let btn = toTailscale ? vc.tailscaleTabBtn.control : vc.directTabBtn.control
-                    _ = btn.accessibilityPerformPress()
+                    model.remoteURL = toTailscale ? "https://smoke-mac.ts.net:7443" : nil
                     if toTailscale { popoverOpen = false }
                 }
             case 4:
@@ -381,7 +381,7 @@ enum UITestHarness {
                     model.directError = hasErr ? "Port in use" : nil
                 }
             case 5:
-                if isOpen && model.screenRecording && model.accessibility && model.shareTab == .direct {
+                if isOpen && model.screenRecording && model.accessibility && !vc.directCard.view.isHidden {
                     vc.directCard.togglePortPopover()
                     popoverOpen.toggle()
                 }

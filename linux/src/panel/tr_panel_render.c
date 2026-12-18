@@ -21,8 +21,6 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                      tr_layout_t *l, const tr_palette_t *pal,
                      const tr_panel_state_t *st, double scroll_y,
                      tr_hit_t hovered, tr_hit_t pressed, int64_t now_ms) {
-    const tr_text_style_t f_tab_sel = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
-    const tr_text_style_t f_tab     = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_MEDIUM, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_section = { "Inter, Sans", 12.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_host    = { "Inter, Sans", 15.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_hint    = { "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
@@ -56,7 +54,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     g->rectangle(cr, 0, 0, (double)l->width, (double)l->height);
     g->fill(cr);
 
-    /* 2. Header bar: Left status pill | Center [Tailscale | LAN / VPN] tabs | Right close button */
+    /* 2. Header bar: Left status pill | Right close button */
     bool ts_active = (st->url[0] != '\0' && st->network_error[0] == '\0');
     bool dn_active = st->direct_enabled;
     bool online = ts_active || dn_active;
@@ -76,7 +74,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
 
     double st_tw = 0.0, st_th = 0.0;
     tr_panel_measure_text(g, cr, status_txt, &f_pill, 110.0, &st_tw, &st_th);
-    double max_pill_w = l->seg_track.x - (l->content_x + (double)TR_OUTER_MARGIN) - 10.0;
+    double max_pill_w = l->content_w - 2 * TR_OUTER_MARGIN - 36.0;
     double pill_w = st_tw + 28.0;
     if (pill_w < 68.0) pill_w = 68.0;
     if (pill_w > max_pill_w) pill_w = max_pill_w;
@@ -94,41 +92,6 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     tr_panel_draw_circle_dot(g, cr, pill_x + 11.5, pill_y + pill_h * 0.5, 3.2, dot_col);
     tr_panel_draw_text_box(g, cr, status_txt, pill_x + 19.0, pill_y, pill_w - 24.0, pill_h,
                            &f_pill, pill_fg);
-
-    /* Centered Segmented Tab Control: Tailscale | LAN / VPN */
-    tr_panel_draw_seg_control_bg(g, cr, l->seg_track, pal);
-    for (int t = 0; t < 2; ++t) {
-        bool is_ts = (t == 0);
-        bool selected = (is_ts ? (st->share_tab == TR_TAB_TAILSCALE)
-                               : (st->share_tab == TR_TAB_DIRECT));
-        bool active = is_ts ? ts_active : dn_active;
-        tr_rect_t tr = is_ts ? l->tab_tailscale : l->tab_direct;
-        tr_hit_kind_t hk = is_ts ? TR_HIT_TAB_TAILSCALE : TR_HIT_TAB_DIRECT;
-        bool hot = (hovered.kind == hk);
-
-        if (selected) {
-            tr_panel_draw_seg_active_pill(g, cr, tr, pal);
-        } else if (hot) {
-            tr_panel_fill_stroke_rounded_rect(g, cr, tr.x, tr.y, tr.w, tr.h, 6.0,
-                                              tr_panel_rgba_with_alpha(pal->fg, 0.05), tr_panel_rgba_make(0, 0, 0, 0), 0.0);
-        }
-
-        const char *tlabel = is_ts ? "Tailscale" : "LAN / VPN";
-        const tr_text_style_t *tf = selected ? &f_tab_sel : &f_tab;
-        double ltw = 0.0, lth = 0.0;
-        tr_panel_measure_text(g, cr, tlabel, tf, tr.w - 16.0, &ltw, &lth);
-        double dot_d = 6.0;
-        double gap = 5.0;
-        double content_w = dot_d + gap + ltw;
-        double sx = tr.x + (tr.w - content_w) * 0.5;
-        if (sx < tr.x + 5.0) sx = tr.x + 5.0;
-
-        tr_panel_draw_circle_dot(g, cr, sx + dot_d * 0.5, tr.y + tr.h * 0.5, dot_d * 0.5,
-                                 active ? pal->emerald : tr_panel_rgba_with_alpha(pal->fg, 0.28));
-
-        tr_panel_draw_text_box(g, cr, tlabel, sx + dot_d + gap, tr.y, tr.w - (sx - tr.x) - dot_d - gap, tr.h,
-                               tf, selected ? pal->fg : pal->fg_secondary);
-    }
 
     /* Header right: Close button */
     if (!st->server_decorations && l->close_btn.w > 0.0) {
@@ -152,7 +115,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     /* 4. Share Card */
     tr_panel_draw_card(g, cr, l->share_card, pal);
 
-    if (st->share_tab == TR_TAB_TAILSCALE) {
+    if (!tr_panel_show_direct(st)) {
         /* 40x40 accent-tinted device icon badge */
         double badge_x = l->share_card.x + (double)TR_CARD_PAD;
         double badge_y = l->share_card.y + (double)TR_CARD_PAD;

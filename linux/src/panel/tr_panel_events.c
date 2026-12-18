@@ -569,7 +569,7 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
             p->running = false;
         }
     } else if (key == TR_KEY_C && ctrl_or_super) {
-        if (p->state.share_tab == TR_TAB_DIRECT) {
+        if (tr_panel_show_direct(&p->state)) {
             tr_panel_action_copy_direct_url(p);
         } else {
             tr_panel_action_copy_url(p);

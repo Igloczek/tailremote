@@ -32,7 +32,10 @@ struct HubState: Equatable {
     let selectedDirectAddress: String
     let directError: String?
     let directCopied: Bool
-    let shareTab: HubViewModel.ShareTab
+    let tailscaleInstalled: Bool
+    var showDirectShare: Bool {
+        (remoteURL == nil || networkError != nil) && (directEnabled || directError != nil || !tailscaleInstalled)
+    }
     let aiCopiedTarget: AICopyTarget?
     let updaterState: AppUpdater.State
     let appVersion: String
@@ -176,18 +179,6 @@ final class HubViewModel {
     var directCopied = false {
         didSet { if directCopied != oldValue { notifyChange() } }
     }
-    var shareTab: ShareTab = (UserDefaults.standard.string(forKey: "ShareTab") == "direct" ? .direct : .tailscale) {
-        didSet {
-            #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-            if !UITestHarness.isEnabled(CommandLine.arguments) {
-                UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
-            }
-            #else
-            UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
-            #endif
-            if shareTab != oldValue { notifyChange() }
-        }
-    }
 
     private var directInFlight = false
     private var desiredDirectEnabled: Bool?
@@ -195,10 +186,6 @@ final class HubViewModel {
     private var directCopyResetWork: DispatchWorkItem?
     private var peerCopyResetWork: DispatchWorkItem?
     private var aiCopyResetWork: DispatchWorkItem?
-
-    enum ShareTab: Equatable {
-        case tailscale, direct
-    }
 
     var directShareURL: String? {
         HubState.activeDirectIP(
@@ -270,7 +257,7 @@ final class HubViewModel {
             selectedDirectAddress: selectedDirectAddress,
             directError: directError,
             directCopied: directCopied,
-            shareTab: shareTab,
+            tailscaleInstalled: TSAccess.isInstalled(),
             aiCopiedTarget: aiCopiedTarget,
             updaterState: updater.state,
             appVersion: updater.currentVersion

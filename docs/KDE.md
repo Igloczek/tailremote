@@ -9,7 +9,7 @@ endpoint in Tailscale status alone cannot rule out a working LAN route.
 
 WebRTC media and input remain encrypted. The session can use the LAN when
 both devices can exchange UDP on the same subnet. Otherwise ICE can select
-Tailscale. Explicit Direct Network mode is separate and stays off by default.
+Tailscale. Direct Network is independent and defaults on when Tailscale is absent.
 The viewer shows **LAN** in stream details when browser statistics expose
 a selected private host candidate and the server reports a tailnet path.
 

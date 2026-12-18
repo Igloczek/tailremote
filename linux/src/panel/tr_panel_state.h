@@ -10,11 +10,6 @@
 #define TAILREMOTE_VERSION "2.0.0"
 #endif
 
-typedef enum {
-    TR_TAB_TAILSCALE = 0,
-    TR_TAB_DIRECT = 1,
-} tr_share_tab_t;
-
 typedef struct {
     char id[128];
     char hostname[128];
@@ -60,7 +55,7 @@ typedef struct {
     int shadow_pad;
 
     /* Share tab & Direct Network (LAN / VPN) */
-    tr_share_tab_t share_tab;
+    bool tailscale_missing;
     bool direct_enabled;
     uint16_t direct_port;
     char direct_token[64];
@@ -104,6 +99,11 @@ typedef struct {
     char toast_text[128];
     int64_t toast_until_ms;
 } tr_panel_state_t;
+
+static inline bool tr_panel_show_direct(const tr_panel_state_t *st) {
+    return (!st->url[0] || st->network_error[0]) &&
+           (st->direct_enabled || st->direct_error[0] || st->tailscale_missing);
+}
 
 int64_t tr_panel_monotonic_ms(void);
 void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st);

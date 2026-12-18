@@ -210,7 +210,7 @@ int tr_panel_compute_shadow_pad(bool compositor_sized, bool server_decorations, 
 void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h) {
     int w = TR_PANEL_DEFAULT_W;
     int share_h = TR_QR_SIZE + 2 * TR_CARD_PAD;
-    if (st && st->share_tab == TR_TAB_DIRECT) {
+    if (st && tr_panel_show_direct(st)) {
         share_h = st->direct_enabled ? (67 + TR_CARD_PAD + TR_QR_SIZE + TR_CARD_PAD) : 72;
     }
     int peers_y = 80 + share_h + 18 + 24;
@@ -246,16 +246,8 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
     double m = (double)TR_OUTER_MARGIN;
     double cw = content_w - 2.0 * m;
 
-    /* 1. Fixed Header (46px): Left status pill | Center segmented tabs | Right close button */
+    /* 1. Fixed Header (46px): Left status pill | Right close button */
     l->header = (tr_rect_t){ ox, oy, content_w, (double)TR_HEADER_H };
-    double seg_w = 184.0;
-    double seg_h = 26.0;
-    double seg_x = ox + floor((content_w - seg_w) * 0.5);
-    double seg_y = oy + 10.0;
-    l->seg_track = (tr_rect_t){ seg_x, seg_y, seg_w, seg_h };
-    l->tab_tailscale = (tr_rect_t){ seg_x + 2.0, seg_y + 2.0, 89.0, seg_h - 4.0 };
-    l->tab_direct = (tr_rect_t){ seg_x + 93.0, seg_y + 2.0, 89.0, seg_h - 4.0 };
-
     if (st && st->server_decorations) {
         l->close_btn = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
     } else {
@@ -268,7 +260,7 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
     double pad = (double)TR_CARD_PAD;
     double qr_sz = (double)TR_QR_SIZE;
     double share_h = qr_sz + 2.0 * pad; /* 120px: exact 16px top/bottom/right around 88px QR */
-    if (st && st->share_tab == TR_TAB_DIRECT) {
+    if (st && tr_panel_show_direct(st)) {
         /* Divider at y + 66.5 (bottom 67.0); QR zone below has exact 16px top/bottom/right around 88px QR */
         share_h = st->direct_enabled ? (67.0 + pad + qr_sz + pad) : 72.0;
     }
@@ -438,20 +430,12 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         h.kind = TR_HIT_CLOSE_BTN;
         return h;
     }
-    if (rect_contains(l->tab_tailscale, x, y)) {
-        h.kind = TR_HIT_TAB_TAILSCALE;
-        return h;
-    }
-    if (rect_contains(l->tab_direct, x, y)) {
-        h.kind = TR_HIT_TAB_DIRECT;
-        return h;
-    }
     if (!st->server_decorations && rect_contains(l->header, x, y)) {
         h.kind = TR_HIT_HEADER_DRAG;
         return h;
     }
 
-    if (st->share_tab == TR_TAB_TAILSCALE) {
+    if (!tr_panel_show_direct(st)) {
         bool ts_ready = (st->url[0] != '\0' && st->network_error[0] == '\0');
         if (rect_contains(l->copy_btn, x, y)) {
             h.kind = ts_ready ? TR_HIT_COPY_BTN : TR_HIT_AI_FIX;

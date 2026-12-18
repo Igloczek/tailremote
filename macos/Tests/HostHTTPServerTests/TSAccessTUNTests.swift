@@ -212,7 +212,7 @@ final class TSAccessTUNTests: XCTestCase {
                 selectedDirectAddress: "",
                 directError: nil,
                 directCopied: false,
-                shareTab: .tailscale,
+                tailscaleInstalled: true,
                 aiCopiedTarget: nil,
                 updaterState: .idle,
                 appVersion: "2.1.0"
@@ -240,6 +240,8 @@ final class TSAccessTUNTests: XCTestCase {
         XCTAssertTrue(visibleLabels(in: vc.emptyCard).contains(expectedSubtitle))
 
         vc.render(makeState(directEnabled: true), force: true)
+        XCTAssertTrue(vc.tailscaleCard.view.isHidden)
+        XCTAssertFalse(vc.directCard.view.isHidden)
         XCTAssertEqual(vc.statusLabel.stringValue, lang.t("status.ready"))
     }
 }

@@ -262,6 +262,7 @@ enum DirectNetwork {
         }
         return Array((preferred + others).prefix(4))
     }
+
     static func shareURL(ip: String, port: UInt16, token: String) -> String {
         if DirectNetworkConfig.isShortToken(token) {
             return "http://\(ip):\(port)/t/\(token)"

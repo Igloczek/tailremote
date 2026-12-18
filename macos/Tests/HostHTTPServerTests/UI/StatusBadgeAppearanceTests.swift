@@ -76,7 +76,7 @@ final class StatusBadgeAppearanceTests: XCTestCase {
             selectedDirectAddress: "",
             directError: nil,
             directCopied: false,
-            shareTab: .direct,
+            tailscaleInstalled: false,
             aiCopiedTarget: nil,
             updaterState: .idle,
             appVersion: "2.2.0"
@@ -146,12 +146,11 @@ final class StatusBadgeAppearanceTests: XCTestCase {
     }
 
     @MainActor
-    func testInactiveShareTabAndOfflinePeerDotsAdaptAcrossAppearanceTransitions() throws {
+    func testOfflinePeerDotsAdaptAcrossAppearanceTransitions() throws {
         _ = NSApplication.shared
         let dark = try XCTUnwrap(NSAppearance(named: .darkAqua))
         let light = try XCTUnwrap(NSAppearance(named: .aqua))
 
-        let tab = ShareTabButton(title: "Direct", onSelect: {})
         let offlinePeer = DesktopPeer(
             id: "peer-offline",
             name: "Sleeping Mac",
@@ -169,7 +168,6 @@ final class StatusBadgeAppearanceTests: XCTestCase {
         )
 
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 120))
-        container.addSubview(tab.control)
         container.addSubview(peerRow.view)
         let window = NSWindow(
             contentRect: container.frame,
@@ -182,7 +180,6 @@ final class StatusBadgeAppearanceTests: XCTestCase {
         for (initial, target, expectLightDot) in [(dark, light, false), (light, dark, true)] {
             window.appearance = initial
             initial.performAsCurrentDrawingAppearance {
-                tab.update(selected: false, active: false)
                 peerRow.update(
                     peer: offlinePeer,
                     incoming: false,
@@ -198,14 +195,11 @@ final class StatusBadgeAppearanceTests: XCTestCase {
             window.appearance = target
             window.layoutIfNeeded()
 
-            let tabDotColor = try XCTUnwrap(srgb(tab.dot.layer?.backgroundColor))
             let peerDotColor = try XCTUnwrap(srgb(peerRow.statusDot.layer?.backgroundColor))
 
             if expectLightDot {
-                XCTAssertGreaterThan(relativeLuminance(tabDotColor), 0.7)
                 XCTAssertGreaterThan(relativeLuminance(peerDotColor), 0.7)
             } else {
-                XCTAssertLessThan(relativeLuminance(tabDotColor), 0.2)
                 XCTAssertLessThan(relativeLuminance(peerDotColor), 0.2)
             }
         }
