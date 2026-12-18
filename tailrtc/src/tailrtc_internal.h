@@ -506,6 +506,9 @@ struct tailrtc_s {
     int wake_pipe[2];
 #endif
     _Atomic int tailscale_only;
+    /* Immutable after offer, in host byte order. */
+    struct { uint32_t local, mask; } lan[TAILRTC_MAX_CANDIDATES];
+    size_t lan_count;
 
     char local_ufrag[16];
     char local_pwd[32];
@@ -640,6 +643,7 @@ int tailrtc_hmac_sha256(const uint8_t *key, size_t key_len,
 void tailrtc_free_resources(tailrtc_t *rtc);
 
 /* Transport & I/O loop (tailrtc_transport.c) */
+int tailrtc_is_lan_peer(const tailrtc_t *rtc, const struct sockaddr_storage *ss);
 int tailrtc_is_tailscale_sockaddr(const struct sockaddr_storage *ss);
 int tailrtc_normalize_peer_addr(const tailrtc_t *rtc,
                                 const struct sockaddr_storage *in,

@@ -111,6 +111,15 @@ void tailrtc_set_prefer_h265_main10(tailrtc_t *rtc, int enabled);
 void tailrtc_set_tailscale_only(tailrtc_t *rtc, int enabled);
 
 /*
+ * Before the first offer, opt a Tailscale-only session into authenticated
+ * inbound ICE from these local RFC1918 IPv4 subnets. Supply the host's LAN
+ * interface addresses, not peer addresses. Put them first in the answer's
+ * host_ips, followed by the Tailscale fallback. Returns 0 on success, -1 if
+ * unsupported or any address is invalid (omit LAN candidates in that case).
+ */
+int tailrtc_enable_auto_lan(tailrtc_t *rtc, const char *const *lan_ips, size_t count);
+
+/*
  * Updates BWE bitrate bounds (thread-safe). Pass 0 for min_bps to keep default (300 kbps).
  */
 void tailrtc_set_bitrate_limits(tailrtc_t *rtc, uint32_t min_bps, uint32_t max_bps);

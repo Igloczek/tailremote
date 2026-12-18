@@ -1,6 +1,10 @@
 #include "tailrtc_internal.h"
 
 #include <errno.h>
+#if defined(__APPLE__) || defined(__linux__)
+#include <ifaddrs.h>
+#include <net/if.h>
+#endif
 #include <string.h>
 #if !defined(_WIN32)
 #include <poll.h>
@@ -42,6 +46,94 @@ int tailrtc_is_tailscale_sockaddr(const struct sockaddr_storage *ss)
                 b[4] == 0xa1u && b[5] == 0xe0u);
     }
     return 0;
+}
+
+#if defined(__APPLE__) || defined(__linux__)
+static uint32_t private_prefix_mask(uint32_t ip)
+{
+    if ((ip & 0xff000000u) == 0x0a000000u) return 0xff000000u;
+    if ((ip & 0xfff00000u) == 0xac100000u) return 0xfff00000u;
+    if ((ip & 0xffff0000u) == 0xc0a80000u) return 0xffff0000u;
+    return 0;
+}
+
+static uint32_t interface_mask(const struct ifaddrs *ifa, struct in_addr addr)
+{
+    uint32_t prefix = private_prefix_mask(ntohl(addr.s_addr));
+    if (!prefix) return 0;
+
+    for (; ifa; ifa = ifa->ifa_next) {
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET ||
+            !ifa->ifa_netmask || ifa->ifa_netmask->sa_family != AF_INET ||
+            !(ifa->ifa_flags & IFF_UP) || !(ifa->ifa_flags & IFF_BROADCAST) ||
+            (ifa->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT)) ||
+            ((const struct sockaddr_in *)ifa->ifa_addr)->sin_addr.s_addr != addr.s_addr)
+            continue;
+        uint32_t mask = ntohl(((const struct sockaddr_in *)ifa->ifa_netmask)->sin_addr.s_addr);
+        /* Require a contiguous subnet wholly inside the private prefix. */
+        if ((mask & prefix) == prefix && !(~mask & (~mask + 1u)) && ~mask >= 3u)
+            return mask;
+    }
+    return 0;
+}
+#endif
+
+int tailrtc_enable_auto_lan(tailrtc_t *rtc, const char *const *lan_ips, size_t count)
+{
+    if (!rtc || rtc->has_offer) return -1;
+    rtc->lan_count = 0;
+    if (!rtc->config.tailscale_only || !lan_ips || !count || count > TAILRTC_MAX_CANDIDATES)
+        return -1;
+#if defined(__APPLE__) || defined(__linux__)
+    struct ifaddrs *interfaces = NULL;
+    if (getifaddrs(&interfaces) != 0) return -1;
+    for (size_t i = 0; i < count; ++i) {
+        struct in_addr addr;
+        uint32_t mask = 0;
+        if (lan_ips[i] && inet_pton(AF_INET, lan_ips[i], &addr) == 1)
+            mask = interface_mask(interfaces, addr);
+        if (!mask) {
+            freeifaddrs(interfaces);
+            return -1;
+        }
+        rtc->lan[i].local = ntohl(addr.s_addr);
+        rtc->lan[i].mask = mask;
+    }
+    freeifaddrs(interfaces);
+    rtc->lan_count = count;
+    return 0;
+#else
+    return -1;
+#endif
+}
+
+int tailrtc_is_lan_peer(const tailrtc_t *rtc, const struct sockaddr_storage *ss)
+{
+    if (!rtc->lan_count) return 0;
+    uint32_t addr;
+    if (ss->ss_family == AF_INET) {
+        addr = ((const struct sockaddr_in *)ss)->sin_addr.s_addr;
+    } else if (ss->ss_family == AF_INET6) {
+        const struct in6_addr *ip = &((const struct sockaddr_in6 *)ss)->sin6_addr;
+        if (!IN6_IS_ADDR_V4MAPPED(ip)) return 0;
+        memcpy(&addr, ip->s6_addr + 12, sizeof(addr));
+    } else {
+        return 0;
+    }
+    addr = ntohl(addr);
+    for (size_t i = 0; i < rtc->lan_count; ++i) {
+        uint32_t mask = rtc->lan[i].mask;
+        if (addr != rtc->lan[i].local && ((addr ^ rtc->lan[i].local) & mask) == 0 &&
+            (addr & ~mask) != 0 && (addr & ~mask) != ~mask)
+            return 1;
+    }
+    return 0;
+}
+
+static int peer_allowed(const tailrtc_t *rtc, const struct sockaddr_storage *ss)
+{
+    return !atomic_load_explicit(&rtc->tailscale_only, memory_order_acquire) ||
+           tailrtc_is_tailscale_sockaddr(ss) || tailrtc_is_lan_peer(rtc, ss);
 }
 
 int tailrtc_normalize_peer_addr(const tailrtc_t *rtc,
@@ -102,8 +194,7 @@ static int set_active_peer(tailrtc_t *rtc, const struct sockaddr_storage *peer, 
     if (!rtc || !peer || peer_len == 0) {
         return -1;
     }
-    if (atomic_load_explicit(&rtc->tailscale_only, memory_order_acquire) &&
-        !tailrtc_is_tailscale_sockaddr(peer)) {
+    if (!peer_allowed(rtc, peer)) {
         return -1;
     }
     int peer_changed = (!rtc->has_remote_addr || !sockaddr_eq_storage(&rtc->remote_addr, peer));
@@ -138,7 +229,7 @@ static void remove_pending_peer(tailrtc_t *rtc, size_t idx)
 static int add_pending_peer(tailrtc_t *rtc, const struct sockaddr_storage *peer, socklen_t peer_len)
 {
     if (!rtc || !peer || peer_len == 0) return -1;
-    if (atomic_load_explicit(&rtc->tailscale_only, memory_order_acquire) && !tailrtc_is_tailscale_sockaddr(peer)) return -1;
+    if (!peer_allowed(rtc, peer)) return -1;
     int idx = find_pending_peer(rtc, peer);
     if (idx >= 0) { rtc->pending_peers[idx].len = peer_len; return idx; }
     if (rtc->pending_peer_count >= TAILRTC_MAX_PENDING_PEERS) {
@@ -343,8 +434,7 @@ static void on_dtls_completed(tailrtc_t *rtc, tailrtc_srtp_keys_t *keys)
 
 static void send_stun_check_to(tailrtc_t *rtc, const struct sockaddr_storage *dest, socklen_t dest_len)
 {
-    if (atomic_load_explicit(&rtc->tailscale_only, memory_order_acquire) &&
-        !tailrtc_is_tailscale_sockaddr(dest)) {
+    if (!peer_allowed(rtc, dest)) {
         return;
     }
     uint8_t req[640];
@@ -398,6 +488,8 @@ static void send_outbound_stun_checks(tailrtc_t *rtc)
     }
 
     for (size_t i = 0; i < rtc->remote_candidate_count; i++) {
+        /* LAN can only be learned through authenticated inbound checks.
+         * The SDP parser keeps proactive candidates Tailscale-only. */
         send_stun_check_to(rtc, &rtc->remote_candidates[i], rtc->remote_candidate_lens[i]);
     }
 }
@@ -630,8 +722,7 @@ static void *io_thread_main(void *arg)
                     break;
                 }
 
-                if (atomic_load_explicit(&rtc->tailscale_only, memory_order_acquire) &&
-                    !tailrtc_is_tailscale_sockaddr(&raw_from)) {
+                if (!peer_allowed(rtc, &raw_from)) {
                     continue;
                 }
 

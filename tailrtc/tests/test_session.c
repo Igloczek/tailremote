@@ -507,7 +507,8 @@ int main(void)
     run_ipv6_loopback_session_scenario();
 
     /* Scenario 5: Tailscale-only enforcement rejects non-Tailscale candidates & packets */
-    run_tailscale_only_rejection_scenario();
+    run_tailscale_only_rejection_scenario(0);
+    run_tailscale_only_rejection_scenario(1);
 
     /* Scenario 6: Evicted out-of-history NACK triggers keyframe request without RTX */
     run_nack_evicted_keyframe_scenario();
