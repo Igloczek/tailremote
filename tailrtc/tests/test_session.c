@@ -1052,7 +1052,40 @@ static void run_ipv6_loopback_session_scenario(void)
     tailrtc_sock_close(peer_sock);
 }
 
-static void run_tailscale_only_rejection_scenario(void)
+static void check_lan_scope(tailrtc_t *rtc)
+{
+    struct sockaddr_storage ss = {0};
+    struct sockaddr_in *v4 = (struct sockaddr_in *)&ss;
+    v4->sin_family = AF_INET;
+    CHECK(inet_pton(AF_INET, "192.168.1.50", &v4->sin_addr) == 1);
+    CHECK(!tailrtc_is_lan_peer(rtc, &ss));
+
+    const char *invalid[] = {"127.0.0.1", "8.8.8.8", "100.64.0.1", "::1", NULL};
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(*invalid); ++i) {
+        CHECK(tailrtc_enable_auto_lan(rtc, &invalid[i], 1) < 0);
+        CHECK(rtc->lan_count == 0);
+    }
+
+    /* A synthetic /25 keeps the test independent of the build machine's NICs. */
+    rtc->lan[0].local = 0xc0a80109u;
+    rtc->lan[0].mask = 0xffffff80u;
+    rtc->lan_count = 1;
+    CHECK(tailrtc_is_lan_peer(rtc, &ss));
+    const char *excluded[] = {"192.168.1.0", "192.168.1.9", "192.168.1.127",
+                              "192.168.1.128", "10.0.0.1", "100.64.0.1", "8.8.8.8"};
+    for (size_t i = 0; i < sizeof(excluded) / sizeof(*excluded); ++i) {
+        CHECK(inet_pton(AF_INET, excluded[i], &v4->sin_addr) == 1);
+        CHECK(!tailrtc_is_lan_peer(rtc, &ss));
+    }
+    struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&ss;
+    v6->sin6_family = AF_INET6;
+    CHECK(inet_pton(AF_INET6, "::ffff:192.168.1.50", &v6->sin6_addr) == 1);
+    CHECK(tailrtc_is_lan_peer(rtc, &ss));
+    CHECK(inet_pton(AF_INET6, "fd00::1", &v6->sin6_addr) == 1);
+    CHECK(!tailrtc_is_lan_peer(rtc, &ss));
+}
+
+static void run_tailscale_only_rejection_scenario(int auto_lan)
 {
     session_cb_state_t cb_state;
     memset(&cb_state, 0, sizeof(cb_state));
@@ -1108,9 +1141,18 @@ static void run_tailscale_only_rejection_scenario(void)
         (unsigned)peer4_port, (unsigned)peer6_port, peer_ufrag, peer_pwd, tailrtc_dtls_fingerprint(peer_dtls));
     CHECK(olen > 0 && (size_t)olen < sizeof(offer_sdp));
 
-    const char *host_ips[] = {"100.64.0.1", "fd7a:115c:a1e0::1"};
+    if (auto_lan) check_lan_scope(rtc);
+    const char *host_ips[] = {"192.168.1.9", "100.64.0.1", "fd7a:115c:a1e0::1"};
     char answer_sdp[4096];
-    CHECK(tailrtc_handle_offer(rtc, offer_sdp, host_ips, 2, answer_sdp, sizeof(answer_sdp)) == 0);
+    CHECK(tailrtc_handle_offer(rtc, offer_sdp, host_ips + !auto_lan, 2 + auto_lan,
+                               answer_sdp, sizeof(answer_sdp)) == 0);
+    CHECK(rtc->remote_candidate_count == 0); /* no proactive checks to LAN offer addresses */
+    CHECK(tailrtc_enable_auto_lan(rtc, host_ips, 1) < 0);
+    CHECK(rtc->lan_count == (size_t)auto_lan);
+    if (auto_lan) {
+        CHECK(strstr(answer_sdp, "udp 2122260223 192.168.1.9 ") != NULL);
+        CHECK(strstr(answer_sdp, "udp 2122259967 100.64.0.1 ") != NULL);
+    }
 
     char srv_ufrag[64], srv_pwd[128];
     CHECK(parse_answer_field(answer_sdp, "a=ice-ufrag:", srv_ufrag, sizeof(srv_ufrag)) == 0);
@@ -1182,7 +1224,8 @@ int main(void)
     run_ipv6_loopback_session_scenario();
 
     /* Scenario 5: Tailscale-only enforcement rejects non-Tailscale candidates & packets */
-    run_tailscale_only_rejection_scenario();
+    run_tailscale_only_rejection_scenario(0);
+    run_tailscale_only_rejection_scenario(1);
 
     printf("test_session: PASS\n");
     return 0;
