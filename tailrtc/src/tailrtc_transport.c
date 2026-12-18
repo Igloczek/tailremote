@@ -82,6 +82,9 @@ int tailrtc_enable_auto_lan(tailrtc_t *rtc, const char *const *lan_ips, size_t c
 {
     if (!rtc || rtc->has_offer) return -1;
     rtc->lan_count = 0;
+    if (rtc->config.port_min &&
+        (rtc->local_port < rtc->config.port_min || rtc->local_port > rtc->config.port_max))
+        return -1;
     if (!rtc->config.tailscale_only || !lan_ips || !count || count > TAILRTC_MAX_CANDIDATES)
         return -1;
 #if defined(__APPLE__) || defined(__linux__)

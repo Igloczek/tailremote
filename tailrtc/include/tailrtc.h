@@ -27,6 +27,10 @@ typedef struct tailrtc_config_s {
     uint32_t min_bitrate_bps;
     uint16_t mtu;
     int tailscale_only; /* 0 = allow any peer (direct/loopback), 1 = Tailscale CGNAT/ULA only */
+    /* Inclusive media UDP range, or both zero for OS allocation. Exhaustion
+     * falls back to an ephemeral port with automatic LAN disabled. */
+    uint16_t port_min;
+    uint16_t port_max;
 } tailrtc_config_t;
 
 typedef struct tailrtc_video_frame_s {

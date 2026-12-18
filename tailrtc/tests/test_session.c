@@ -486,6 +486,45 @@ static void run_nack_evicted_keyframe_scenario(void)
     tailrtc_sock_close(peer_sock);
 }
 
+static void run_media_port_scenario(void)
+{
+    tailrtc_config_t cfg = {0};
+    cfg.tailscale_only = 1;
+    cfg.port_max = 50000;
+    CHECK(tailrtc_create(&cfg) == NULL);
+    cfg.port_min = 50001;
+    CHECK(tailrtc_create(&cfg) == NULL);
+    cfg.port_max = 0;
+    CHECK(tailrtc_create(&cfg) == NULL);
+
+    /* Let the OS choose a test port and keep it busy with a live session. */
+    cfg.port_min = 0;
+    tailrtc_t *busy = tailrtc_create(&cfg);
+    CHECK(busy != NULL);
+    uint16_t reserved = tailrtc_local_port(busy);
+    CHECK(reserved > 0);
+    cfg.port_min = cfg.port_max = reserved;
+    tailrtc_t *fallback = tailrtc_create(&cfg);
+    CHECK(fallback != NULL);
+    CHECK(tailrtc_local_port(fallback) > 0 && tailrtc_local_port(fallback) != reserved);
+    CHECK(atomic_load(&fallback->tailscale_only) == 1);
+    const char *lan_ips[] = {"192.168.1.9"};
+    CHECK(tailrtc_enable_auto_lan(fallback, lan_ips, 1) < 0);
+    CHECK(fallback->lan_count == 0);
+    tailrtc_destroy(fallback);
+    tailrtc_destroy(busy);
+
+    /* A one-port range is inclusive. A second session skips the occupied
+     * lower bound, even if the remaining ports are also busy. */
+    tailrtc_t *fixed = tailrtc_create(&cfg);
+    CHECK(fixed != NULL && tailrtc_local_port(fixed) == reserved);
+    cfg.port_max = reserved > UINT16_MAX - 16 ? UINT16_MAX : (uint16_t)(reserved + 16);
+    tailrtc_t *next = tailrtc_create(&cfg);
+    CHECK(next != NULL && tailrtc_local_port(next) != reserved);
+    tailrtc_destroy(next);
+    tailrtc_destroy(fixed);
+}
+
 int main(void)
 {
 #if defined(_WIN32)
@@ -509,6 +548,7 @@ int main(void)
     /* Scenario 5: Tailscale-only enforcement rejects non-Tailscale candidates & packets */
     run_tailscale_only_rejection_scenario(0);
     run_tailscale_only_rejection_scenario(1);
+    run_media_port_scenario();
 
     /* Scenario 6: Evicted out-of-history NACK triggers keyframe request without RTX */
     run_nack_evicted_keyframe_scenario();

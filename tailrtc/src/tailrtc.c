@@ -190,8 +190,57 @@ void tailrtc_free_resources(tailrtc_t *rtc)
     free(rtc);
 }
 
+/* Try dual-stack first, then IPv4 if IPv6 is disabled or unavailable.
+ * No port reuse: each session needs exclusive ownership of its ICE socket. */
+static int bind_media_socket(tailrtc_t *rtc, uint16_t first, uint16_t last)
+{
+    for (int dual = 1; dual >= 0; --dual) {
+        int family = dual ? AF_INET6 : AF_INET;
+        tailrtc_sock_t sock = socket(family, SOCK_DGRAM, 0);
+        if (!tailrtc_sock_is_valid(sock)) continue;
+
+        struct sockaddr_storage addr = {0};
+        socklen_t len;
+        uint16_t *port;
+        if (dual) {
+            int v6only = 0;
+            if (tailrtc_setsockopt(sock, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof(v6only)) != 0) {
+                tailrtc_sock_close(sock);
+                continue;
+            }
+            struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&addr;
+            v6->sin6_family = AF_INET6;
+            v6->sin6_addr = in6addr_any;
+            port = &v6->sin6_port;
+            len = sizeof(*v6);
+        } else {
+            struct sockaddr_in *v4 = (struct sockaddr_in *)&addr;
+            v4->sin_family = AF_INET;
+            v4->sin_addr.s_addr = htonl(INADDR_ANY);
+            port = &v4->sin_port;
+            len = sizeof(*v4);
+        }
+        /* Widen the counter so an upper bound of 65535 cannot wrap. */
+        for (uint32_t p = first; p <= last; ++p) {
+            *port = htons((uint16_t)p);
+            if (bind(sock, (struct sockaddr *)&addr, len) != 0) continue;
+            if (getsockname(sock, (struct sockaddr *)&addr, &len) != 0) break;
+            rtc->sock = sock;
+            rtc->is_dual_stack = dual;
+            rtc->local_port = ntohs(*port);
+            return 0;
+        }
+        tailrtc_sock_close(sock);
+    }
+    return -1;
+}
+
 tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
 {
+    if (config && (config->port_min > config->port_max ||
+                   (!config->port_min && config->port_max))) {
+        return NULL;
+    }
 #if defined(_WIN32)
     if (ensure_wsa_init() != 0) {
         return NULL;
@@ -262,52 +311,11 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config)
         return NULL;
     }
 
-    int dual_stack = 0;
-    rtc->sock = socket(AF_INET6, SOCK_DGRAM, 0);
-    if (tailrtc_sock_is_valid(rtc->sock)) {
-        int v6only = 0;
-        if (tailrtc_setsockopt(rtc->sock, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof(v6only)) == 0) {
-            struct sockaddr_in6 bind6;
-            memset(&bind6, 0, sizeof(bind6));
-            bind6.sin6_family = AF_INET6;
-            bind6.sin6_addr = in6addr_any;
-            bind6.sin6_port = 0;
-            if (bind(rtc->sock, (struct sockaddr *)&bind6, sizeof(bind6)) == 0) {
-                socklen_t alen6 = sizeof(bind6);
-                if (getsockname(rtc->sock, (struct sockaddr *)&bind6, &alen6) == 0) {
-                    rtc->local_port = ntohs(bind6.sin6_port);
-                    dual_stack = 1;
-                }
-            }
-        }
-        if (!dual_stack) {
-            tailrtc_sock_close(rtc->sock);
-            rtc->sock = TAILRTC_INVALID_SOCK;
-        }
+    if (bind_media_socket(rtc, rtc->config.port_min, rtc->config.port_max) != 0 &&
+        (!rtc->config.port_min || bind_media_socket(rtc, 0, 0) != 0)) {
+        tailrtc_destroy(rtc);
+        return NULL;
     }
-    if (!dual_stack) {
-        rtc->sock = socket(AF_INET, SOCK_DGRAM, 0);
-        if (!tailrtc_sock_is_valid(rtc->sock)) {
-            tailrtc_destroy(rtc);
-            return NULL;
-        }
-        struct sockaddr_in bind4;
-        memset(&bind4, 0, sizeof(bind4));
-        bind4.sin_family = AF_INET;
-        bind4.sin_addr.s_addr = htonl(INADDR_ANY);
-        bind4.sin_port = 0;
-        if (bind(rtc->sock, (struct sockaddr *)&bind4, sizeof(bind4)) != 0) {
-            tailrtc_destroy(rtc);
-            return NULL;
-        }
-        socklen_t alen4 = sizeof(bind4);
-        if (getsockname(rtc->sock, (struct sockaddr *)&bind4, &alen4) != 0) {
-            tailrtc_destroy(rtc);
-            return NULL;
-        }
-        rtc->local_port = ntohs(bind4.sin_port);
-    }
-    rtc->is_dual_stack = dual_stack;
     set_nonblocking(rtc->sock);
     disable_udp_connreset(rtc->sock);
     int buf_sz = 1024 * 1024;
