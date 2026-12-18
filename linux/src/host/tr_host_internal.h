@@ -19,6 +19,7 @@
 #include <stdatomic.h>
 
 #define TR_MAX_SESSIONS              8
+#define TR_MAX_HOST_IPS              8
 #define TR_MAX_DISPLAYS              16
 #define TR_MAX_AUTH_TRACK            64
 
@@ -40,7 +41,8 @@ typedef struct tr_session {
     char id[40];
     char owner[64];
     char display_id[64];
-    char host_ip[64];
+    char host_ips[TR_MAX_HOST_IPS][64];
+    size_t host_ip_count;
     bool direct;
     int fps;
     uint32_t max_bitrate_bps;
@@ -161,7 +163,7 @@ void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
                          const tailhttp_req_t *req, bool is_direct_req, bool local);
 
 /* tr_host_media.c */
-tailrtc_t *tr_host_create_rtc(tr_session_t *s);
+tailrtc_t *tr_host_create_rtc(tr_session_t *s, bool auto_lan);
 tr_capture_t *tr_host_create_capture(tr_session_t *s);
 void tr_host_start_audio(tr_session_t *s);
 void tr_host_teardown_session_resources(tr_session_t *s);

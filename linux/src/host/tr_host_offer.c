@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tr_lan.h"
 
 #include <dlfcn.h>
 #include <stdio.h>
@@ -251,6 +252,8 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         return;
     }
 
+    char cur_addr[128] = {0};
+    bool known_peer = false;
     if (!is_direct_req && !host->cfg.direct_mode) {
         char peer_dns[256] = {0};
         uint16_t https_port = host->cfg.https_port;
@@ -262,7 +265,10 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
                 const tr_ts_peer_t *p = &host->ts.peers[i];
                 bool ip_match = (p->ipv4[0] && strcmp(p->ipv4, owner) == 0) ||
                                 (p->ipv6[0] && strcmp(p->ipv6, owner) == 0);
-                if (ip_match && p->dns[0] && is_desktop_peer_os(p->os)) {
+                if (!ip_match) continue;
+                known_peer = true;
+                snprintf(cur_addr, sizeof(cur_addr), "%s", p->cur_addr);
+                if (p->dns[0] && is_desktop_peer_os(p->os)) {
                     snprintf(peer_dns, sizeof(peer_dns), "%s", p->dns);
                     break;
                 }
@@ -295,33 +301,6 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         return;
     }
 
-    /* Collect host IPs for ICE answer */
-    char ip_storage[8][64];
-    const char *host_ips[8];
-    size_t ip_count = 0;
-    char ts_ipv4[64] = {0};
-    if (!is_direct_req) {
-        pthread_mutex_lock(&host->mu);
-        snprintf(ts_ipv4, sizeof(ts_ipv4), "%s", host->ts.ipv4);
-        pthread_mutex_unlock(&host->mu);
-    }
-    if (!is_direct_req && ts_ipv4[0]) {
-        snprintf(ip_storage[ip_count], 64, "%s", ts_ipv4);
-        host_ips[ip_count] = ip_storage[ip_count];
-        ip_count++;
-    } else {
-        size_t n = tr_tailscale_local_ipv4s(ip_storage, 7);
-        for (size_t i = 0; i < n; ++i) {
-            host_ips[ip_count] = ip_storage[i];
-            ip_count++;
-        }
-        if (ip_count == 0) {
-            snprintf(ip_storage[0], 64, "127.0.0.1");
-            host_ips[0] = ip_storage[0];
-            ip_count = 1;
-        }
-    }
-
     tr_session_t *s = (tr_session_t *)calloc(1, sizeof(*s));
     if (!s) {
         release_pending_offer(host, offer_id);
@@ -333,7 +312,6 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     tr_host_generate_random_hex(s->id, 16);
     snprintf(s->owner, sizeof(s->owner), "%s", owner);
     snprintf(s->display_id, sizeof(s->display_id), "%s", display_id);
-    snprintf(s->host_ip, sizeof(s->host_ip), "%s", host_ips[0]);
     s->direct = is_direct_req;
     s->fps = fps;
     s->max_bitrate_bps = max_bps;
@@ -351,7 +329,26 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     atomic_init(&s->disconnected_ms, 0);
     s->input = tr_input_create_for_display(s->display_id);
 
-    s->rtc = tr_host_create_rtc(s);
+    /* Keep the same ordered ICE candidates for audio renegotiation. Only
+     * authenticated Serve sessions may opt in to an additional LAN route. */
+    const char *host_ips[TR_MAX_HOST_IPS];
+    char ts_ipv4[64] = {0};
+    if (!is_direct_req) {
+        pthread_mutex_lock(&host->mu);
+        snprintf(ts_ipv4, sizeof(ts_ipv4), "%s", host->ts.ipv4);
+        pthread_mutex_unlock(&host->mu);
+    }
+    if (!ts_ipv4[0] && !is_direct_req && !host->cfg.allow_local_offer) {
+        tr_host_teardown_session_resources(s);
+        release_pending_offer(host, offer_id);
+        tr_json_free(body);
+        tailhttp_send_error(conn, 503, "Tailscale address unavailable", NULL, false);
+        return;
+    }
+    size_t n = 0;
+    if (ts_ipv4[0] && known_peer && !host->cfg.allow_local_offer)
+        n = tr_lan_candidates(cur_addr, s->host_ips, TR_MAX_HOST_IPS - 1);
+    s->rtc = tr_host_create_rtc(s, n > 0);
     if (!s->rtc) {
         tr_host_teardown_session_resources(s);
         release_pending_offer(host, offer_id);
@@ -368,8 +365,23 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         tailrtc_set_preferred_codec(s->rtc, "H264");
     }
 
+    if (ts_ipv4[0]) {
+        if (n) {
+            for (size_t i = 0; i < n; ++i) host_ips[i] = s->host_ips[i];
+            if (tailrtc_enable_auto_lan(s->rtc, host_ips, n) != 0) n = 0;
+        }
+        snprintf(s->host_ips[n], sizeof(s->host_ips[n]), "%s", ts_ipv4);
+        s->host_ip_count = n + 1;
+    } else {
+        s->host_ip_count = tr_tailscale_local_ipv4s(s->host_ips, TR_MAX_HOST_IPS - 1);
+        if (!s->host_ip_count) {
+            snprintf(s->host_ips[0], sizeof(s->host_ips[0]), "127.0.0.1");
+            s->host_ip_count = 1;
+        }
+    }
+    for (size_t i = 0; i < s->host_ip_count; ++i) host_ips[i] = s->host_ips[i];
     char answer_sdp[16384];
-    int rc = tailrtc_handle_offer(s->rtc, offer_sdp, host_ips, ip_count,
+    int rc = tailrtc_handle_offer(s->rtc, offer_sdp, host_ips, s->host_ip_count,
                                   answer_sdp, sizeof(answer_sdp));
     tr_json_free(body);
 

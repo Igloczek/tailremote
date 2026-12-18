@@ -4,7 +4,24 @@ import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Tailscale describes signaling. Only the selected remote ICE candidate
+// tells us whether media actually took the local path.
+export function selectedLanCandidate(report, pair) {
+  const remote = pair?.remoteCandidateId && report.get(pair.remoteCandidateId);
+  if (remote?.candidateType !== 'host' || pair.state !== 'succeeded') return false;
+  const octets = (remote.address || remote.ip || '').split('.');
+  if (octets.length !== 4 || octets.some((n) => !/^\d{1,3}$/.test(n) || Number(n) > 255)) return false;
+  const [a, b] = octets.map(Number);
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+export function mediaNetworkPath(path, lan) {
+  // Explicit Direct Network sessions have no Tailscale path.
+  return path && lan ? 'lan' : path;
+}
+
 export function formatNetworkPath(path) {
+  if (path === 'lan') return 'LAN';
   if (!path) return '';
   if (path === 'direct') return 'Direct';
   if (path.startsWith('relay:')) {
@@ -664,11 +681,13 @@ export function installPanels({
     }
     let previousSession, previousSender, previousReceiver, sampling;
     let lastNetworkPath = '';
+    let lastLan = false;
     let lastRttText = '';
     let lastMbpsText = '';
     const renderNetwork = () => {
-      network.textContent = join(formatNetworkPath(lastNetworkPath), lastRttText, lastMbpsText) || 'Waiting for network…';
-      relayFixRow.hidden = !lastNetworkPath.startsWith('relay:');
+      const path = mediaNetworkPath(lastNetworkPath, lastLan);
+      network.textContent = join(formatNetworkPath(path), lastRttText, lastMbpsText) || 'Waiting for network…';
+      relayFixRow.hidden = !path.startsWith('relay:');
     };
     const join = (...values) => values.filter(Boolean).join(' · ');
     const isVisible = (session) =>
@@ -717,6 +736,7 @@ export function installPanels({
         codecSelect.options[0].text = t('panel.automaticCodec', { codec });
       if (!details.open) return;
       const pair = report.get(report.get(inbound.transportId)?.selectedCandidatePairId);
+      lastLan = selectedLanCandidate(report, pair);
       const dt = previousReceiver ? (inbound.timestamp - previousReceiver.timestamp) / 1000 : 0;
       const bits = (inbound.bytesReceived - previousReceiver?.bytesReceived) * 8;
       receiver.textContent = join(
@@ -744,6 +764,7 @@ export function installPanels({
       if (session !== previousSession) {
         previousSession = session;
         previousReceiver = previousSender = null;
+        lastLan = false;
         lastNetworkPath = lastRttText = lastMbpsText = '';
       }
       sampling = true;

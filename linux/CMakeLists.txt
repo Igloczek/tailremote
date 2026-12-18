@@ -100,6 +100,7 @@ set(TR_LINUX_SOURCES
   src/tr_proc.c
   src/tr_settings.c
   src/tr_tailscale.c
+  src/tr_lan.c
   src/transfer/tr_transfer.c
   src/transfer/tr_transfer_clipboard.c
   ${TR_WOL_SOURCES}
@@ -206,6 +207,13 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(test_lan tests/test_lan.c src/tr_lan.c)
+  target_include_directories(test_lan PRIVATE src)
+  target_compile_definitions(test_lan PRIVATE _GNU_SOURCE)
+  target_compile_options(test_lan PRIVATE -Wall -Wextra -Werror)
+  target_link_options(test_lan PRIVATE -Wl,--wrap=getifaddrs,--wrap=freeifaddrs,--wrap=access)
+  add_test(NAME test_lan COMMAND test_lan)
+
   if(TAILREMOTE_ENABLE_PORTAL AND PIPEWIRE_FOUND AND SYSTEMD_FOUND)
     add_executable(test_portal_input tests/test_portal_input.c src/input/tr_input_portal.c)
     add_executable(test_portal_session tests/test_portal_session.c src/portal/tr_portal.c

@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { getLanguage, t } from './i18n.js';
-import { formatNetworkPath } from './panels.js';
+import { formatNetworkPath, mediaNetworkPath, selectedLanCandidate } from './panels.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -172,6 +172,7 @@ export function initOverlay({
   let hudTimer;
   let hudPrev = null;
   let hudPath = '';
+  let hudLan = false;
   let hudPathSession = null;
   let hudPathFetchedAt = 0;
   const weakNet = createWeakNetworkDetector();
@@ -309,13 +310,17 @@ export function initOverlay({
       if (session.id) {
         const nowMs = Date.now();
         if (hudPathSession !== session || nowMs - hudPathFetchedAt >= 5000) {
+          if (hudPathSession !== session) {
+            hudLan = false;
+            hudPath = '';
+          }
           hudPathSession = session;
           hudPathFetchedAt = nowMs;
           api('/api/sessions/' + encodeURIComponent(session.id) + '/stats')
             .then((rec) => {
               if (getCurrent() !== session) return;
               hudPath = rec.networkPath || '';
-              setRevealRelayState(hudPath);
+              setRevealRelayState(mediaNetworkPath(hudPath, hudLan));
             })
             .catch(() => {});
         }
@@ -331,6 +336,11 @@ export function initOverlay({
         }
         if (videoIn?.codecId) codec = report.get(videoIn.codecId);
         if (!videoIn) return;
+        const selected = report.get(report.get(videoIn.transportId)?.selectedCandidatePairId);
+        if (selected) pair = selected;
+        hudLan = selectedLanCandidate(report, selected);
+        const mediaPath = mediaNetworkPath(hudPath, hudLan);
+        setRevealRelayState(mediaPath);
         const now = videoIn.timestamp;
         const bytes = videoIn.bytesReceived ?? 0;
         const recv = videoIn.packetsReceived ?? 0;
@@ -379,17 +389,17 @@ export function initOverlay({
                 autoHideMs: 12000,
               });
             } else {
-              transfer.showToast(t('net.slowHintCheckRelay'), { autoHideMs: 10000 });
+              transfer.showToast(t(mediaPath === 'lan' ? 'net.slowHint' : 'net.slowHintCheckRelay'), { autoHideMs: 10000 });
             }
           }
         }
         if (!getPrefs()?.hud) return;
-        const relayLabel = hudPath.startsWith('relay:') ? formatNetworkPath(hudPath) : null;
+        const pathLabel = mediaPath === 'lan' || mediaPath.startsWith('relay:') ? formatNetworkPath(mediaPath) : null;
         const parts = [
           codec?.mimeType ? codec.mimeType.split('/')[1]?.toUpperCase() : null,
           fps !== null ? fps + ' fps' : null,
           rtt !== null ? rtt + ' ms' : null,
-          relayLabel,
+          pathLabel,
           mbps !== null ? mbps.toFixed(1) + ' Mbps' : null,
           lossPct >= 0.1 ? t('hud.loss', { pct: lossPct.toFixed(1) }) : t('hud.loss', { pct: '0' }),
         ].filter(Boolean);
