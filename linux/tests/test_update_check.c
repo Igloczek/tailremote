@@ -366,7 +366,28 @@ static void test_panel_footer_update_layout(void) {
     CHECK(tr_panel_hit_test(&l_idle, &idle_st, 0.0, hx, hy).kind == TR_HIT_FOOTER_VERSION);
 }
 
+static void test_kde_colors(void) {
+    char path[] = "/tmp/tailremote-colors-XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    FILE *f = fdopen(fd, "w");
+    CHECK(f != NULL);
+    fputs("[Colors:Window]\nBackgroundNormal=255,255,255\nForegroundNormal=36,36,36\n"
+          "ForegroundNegative=999,0,0\n[Colors:View]\nBackgroundNormal=240,240,240\n"
+          "[Colors:Selection]\nBackgroundNormal=49,91,239\n", f);
+    fclose(f);
+    tr_omarchy_theme_t theme = {0};
+    CHECK(tr_panel_read_kde_colors(path, &theme));
+    unlink(path);
+    CHECK(!strcmp(theme.bg, "#ffffff") && !strcmp(theme.fg, "#242424"));
+    CHECK(!strcmp(theme.accent, "#315bef") && !theme.color1[0]);
+    tr_palette_t pal;
+    tr_panel_build_palette(&theme, &pal);
+    CHECK(pal.is_light && pal.surface.r == 240.0 / 255.0);
+}
+
 int main(void) {
+    test_kde_colors();
     test_semver_comparisons();
     test_manifest_parsing();
     test_command_formatting();

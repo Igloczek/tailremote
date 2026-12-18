@@ -136,11 +136,19 @@ static void rearm_current_watch(tr_wl_panel_t *p) {
         IN_CREATE | IN_MOVED_TO | IN_MODIFY | IN_ATTRIB | IN_DELETE);
 }
 
-static void init_omarchy_watch(tr_wl_panel_t *p) {
+static void init_theme_watch(tr_wl_panel_t *p) {
     p->inotify_fd = -1;
     p->wd_current = -1;
     p->wd_theme = -1;
 
+    if (!p->cfg.theme_path && tr_panel_kde_config_dir(p->config_base, sizeof(p->config_base))) {
+        // Plasma saves kdeglobals by atomic rename. Watch its parent directory.
+        p->inotify_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        if (p->inotify_fd >= 0)
+            p->wd_current = inotify_add_watch(p->inotify_fd, p->config_base,
+                                              IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE);
+        return;
+    }
     if (!tr_omarchy_resolve_base(p->config_base, sizeof(p->config_base))) {
         return;
     }
@@ -152,30 +160,35 @@ static void init_omarchy_watch(tr_wl_panel_t *p) {
     rearm_theme_watch(p);
 }
 
-static void handle_omarchy_inotify(tr_wl_panel_t *p) {
+static void handle_theme_inotify(tr_wl_panel_t *p) {
     if (p->inotify_fd < 0) return;
     char buf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
+    char resolved_base[PATH_MAX];
+    bool kde = !p->cfg.theme_path && tr_panel_kde_config_dir(resolved_base, sizeof(resolved_base));
     bool changed = false;
     for (;;) {
         ssize_t n = read(p->inotify_fd, buf, sizeof(buf));
         if (n <= 0) break;
-        changed = true;
+        for (ssize_t off = 0; off < n;) {
+            const struct inotify_event *event = (const struct inotify_event *)(buf + off);
+            if (!kde || (event->len && !strcmp(event->name, "kdeglobals"))) changed = true;
+            off += sizeof(*event) + event->len;
+        }
     }
     if (!changed) return;
 
-    char resolved_base[PATH_MAX];
-    if (tr_omarchy_resolve_base(resolved_base, sizeof(resolved_base)) &&
+    if (!kde && tr_omarchy_resolve_base(resolved_base, sizeof(resolved_base)) &&
         strcmp(resolved_base, p->config_base) != 0) {
         snprintf(p->config_base, sizeof(p->config_base), "%s", resolved_base);
         rearm_current_watch(p);
     }
-    rearm_theme_watch(p);
+    if (!kde) rearm_theme_watch(p);
     tr_omarchy_theme_t next;
     memset(&next, 0, sizeof(next));
     if (p->cfg.theme_path && p->cfg.theme_path[0]) {
         (void)tr_omarchy_read_theme_file(p->cfg.theme_path, NULL, &next);
     } else {
-        (void)tr_omarchy_read_theme(&next);
+        tr_panel_read_theme(&next);
     }
     p->theme = next;
     tr_panel_build_palette(&p->theme, &p->pal);
@@ -261,7 +274,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     if (p.cfg.theme_path && p.cfg.theme_path[0]) {
         (void)tr_omarchy_read_theme_file(p.cfg.theme_path, NULL, &p.theme);
     } else {
-        (void)tr_omarchy_read_theme(&p.theme);
+        tr_panel_read_theme(&p.theme);
     }
     tr_panel_build_palette(&p.theme, &p.pal);
     p.state.has_ai_cli = tr_omarchy_detect_ai_cli(p.state.ai_cli_name, sizeof(p.state.ai_cli_name));
@@ -286,7 +299,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     tr_panel_refresh_live_state(&p.state, p.cfg.host_port, p.cfg.fuzz_steps > 0);
     tr_panel_compute_layout(p.width, p.height, &p.state, &p.layout);
     p.last_refresh_ms = tr_panel_monotonic_ms();
-    init_omarchy_watch(&p);
+    init_theme_watch(&p);
 
     if (p.gfx.has_wlcursor) {
         p.cursor_theme = p.gfx.wl_cursor_theme_load(NULL, 24, p.shm);
@@ -506,7 +519,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
         }
 
         if (inotify_idx >= 0 && (pfds[inotify_idx].revents & POLLIN)) {
-            handle_omarchy_inotify(&p);
+            handle_theme_inotify(&p);
         }
         if (wake_idx >= 0 && (pfds[wake_idx].revents & POLLIN)) {
             uint64_t val = 0;

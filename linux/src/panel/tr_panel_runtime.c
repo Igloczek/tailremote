@@ -162,7 +162,7 @@ int tr_panel_render_preview(const tr_panel_config_t *cfg) {
                     cfg->theme_path);
         }
     } else {
-        (void)tr_omarchy_read_theme(&theme);
+        tr_panel_read_theme(&theme);
     }
 
     tr_palette_t pal;

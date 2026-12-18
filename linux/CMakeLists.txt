@@ -143,6 +143,7 @@ set(TR_LINUX_SOURCES
   src/panel/tr_panel_peers.c
   src/panel/tr_panel_runtime.c
   src/panel/tr_panel_layout.c
+  src/panel/tr_panel_theme.c
   src/panel/tr_panel_draw.c
   src/panel/tr_panel_render.c
   src/panel/tr_panel_actions.c
@@ -283,6 +284,8 @@ if(BUILD_TESTING)
     tests/test_update_check.c
     src/host/tr_update.c
     src/panel/tr_panel_layout.c
+    src/panel/tr_panel_theme.c
+    src/tr_omarchy.c
     src/tr_json.c
     src/tr_proc.c
   )
@@ -373,4 +376,15 @@ if(BUILD_TESTING)
         --host $<TARGET_FILE:tailhttp_test_host>
     )
   endif()
+endif()
+
+# Keep the C host independent of Qt on non-Plasma desktops.
+option(TAILREMOTE_KDE_TRAY "Build the Plasma status notifier" OFF)
+if(TAILREMOTE_KDE_TRAY)
+  enable_language(CXX)
+  find_package(Qt6 REQUIRED COMPONENTS Widgets DBus)
+  find_package(KF6StatusNotifierItem REQUIRED)
+  add_executable(tailremote-tray src/kde/tray.cpp)
+  target_compile_features(tailremote-tray PRIVATE cxx_std_17)
+  target_link_libraries(tailremote-tray PRIVATE Qt6::Widgets Qt6::DBus KF6::StatusNotifierItem)
 endif()

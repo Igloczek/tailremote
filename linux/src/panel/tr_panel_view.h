@@ -251,6 +251,9 @@ typedef struct {
 tr_rgba_t tr_panel_rgba_make(double r, double g, double b, double a);
 tr_rgba_t tr_panel_rgba_with_alpha(tr_rgba_t c, double a);
 tr_rgba_t tr_panel_pick_wcag_button_fg(tr_rgba_t button_bg);
+bool tr_panel_kde_config_dir(char *buf, size_t size);
+bool tr_panel_read_kde_colors(const char *path, tr_omarchy_theme_t *out);
+void tr_panel_read_theme(tr_omarchy_theme_t *out);
 void tr_panel_build_palette(const tr_omarchy_theme_t *theme, tr_palette_t *p);
 void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout_t *l);
 tr_rect_t tr_panel_peer_row_rect(const tr_layout_t *l, size_t idx, double scroll_y);

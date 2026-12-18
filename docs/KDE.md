@@ -104,3 +104,18 @@ Keep the existing Tailscale TCP and UDP rules. No LAN HTTP port or router
 port forwarding is needed. If all ports in the range are busy the session
 can still use an ephemeral port over Tailscale. Both bounds must be decimal
 ports from 1024 through 65535, in ascending order or equal.
+
+## Plasma tray and colors
+
+The panel reads window, view, text and selection colors from KDE's
+`kdeglobals` and follows changes while open. An explicit `--theme` takes
+precedence. The host can run without Qt.
+
+Build the optional tray with `-DTAILREMOTE_KDE_TRAY=ON` (Qt 6 Widgets,
+Qt 6 DBus and KF6 StatusNotifierItem). On Arch run
+`TAILREMOTE_KDE_TRAY=ON makepkg` in `linux/packaging/arch`. Install the
+package, then add `/usr/bin/tailremote-tray` to Plasma Autostart or copy
+`/usr/share/tailremote/tailremote-tray.desktop` to
+`~/.config/autostart/`. Click TailRemote to show or hide the device list.
+Closing the panel or quitting the tray leaves the host running. Plasma's
+separate Remote Control indicator ends the screen-sharing session.

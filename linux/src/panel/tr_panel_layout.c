@@ -148,6 +148,8 @@ void tr_panel_build_palette(const tr_omarchy_theme_t *theme, tr_palette_t *p) {
         p->surface = rgba_mix(bg, fg, 0.055);
         p->surface_alt = rgba_mix(bg, fg, 0.028);
     }
+    if (theme && theme->detected && !strcmp(theme->theme_name, "KDE"))
+        (void)parse_hex_color(theme->surface, &p->surface);
     p->hover = rgba_mix(bg, fg, 0.11);
     p->press = rgba_mix(bg, fg, 0.15);
     p->border = tr_panel_rgba_with_alpha(fg, p->is_light ? 0.12 : 0.10);
