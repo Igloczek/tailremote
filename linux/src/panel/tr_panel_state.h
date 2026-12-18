@@ -10,11 +10,6 @@
 #define TAILREMOTE_VERSION "2.0.0"
 #endif
 
-typedef enum {
-    TR_TAB_TAILSCALE = 0,
-    TR_TAB_DIRECT = 1,
-} tr_share_tab_t;
-
 typedef struct {
     char id[128];
     char hostname[128];
@@ -57,8 +52,6 @@ typedef struct {
     int display_count;
     bool launch_at_login;
 
-    /* Share tab & Direct Network (LAN / VPN) */
-    tr_share_tab_t share_tab;
     bool direct_enabled;
     uint16_t direct_port;
     char direct_token[64];
@@ -71,9 +64,6 @@ typedef struct {
     char direct_qr_url[300];
     int64_t direct_copied_until_ms;
     char direct_error[128];
-    bool port_editing;
-    char port_buf[8];
-    bool port_err;
 
     /* Cached AI CLI detection for One-Click Fix with AI */
     bool has_ai_cli;

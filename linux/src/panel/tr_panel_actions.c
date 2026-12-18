@@ -282,116 +282,11 @@ void tr_panel_action_copy_url(tr_wl_panel_t *p) {
     }
 }
 
-void tr_panel_action_copy_direct_url(tr_wl_panel_t *p) {
-    if (!p->state.direct_url[0]) {
-        tr_panel_show_toast(p, "No Direct Network URL available", 1800);
-        return;
-    }
-    pid_t pid = tr_omarchy_copy_text_spawn(p->state.direct_url);
-    if (pid > 0) {
-        panel_track_clip_copy(p, pid, TR_CLIP_OP_DIRECT_URL, 0, NULL);
-    } else {
-        tr_panel_show_toast(p, "Install wl-clipboard to copy", 2200);
-    }
-}
-
 void tr_panel_relayout(tr_wl_panel_t *p) {
     tr_panel_compute_layout(p->width, p->height, &p->state, &p->layout);
     double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.peer_count);
     if (p->scroll_y > max_sc) p->scroll_y = max_sc;
     p->dirty = true;
-}
-
-static void action_toggle_direct(tr_wl_panel_t *p) {
-    if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "Start TailRemote host to enable Direct Network", 2200);
-        return;
-    }
-    p->state.port_editing = false;
-    bool next = !p->state.direct_enabled;
-    const char *payload = next ? "{\"enabled\":true}" : "{\"enabled\":false}";
-    char err[128] = {0};
-    if (!tr_panel_post_local_direct(p->state.host_port, payload, &p->state, err, sizeof(err))) {
-        tr_panel_show_toast(p, err[0] ? err : "Failed to update Direct Network listener", 2200);
-        return;
-    }
-    if (p->state.direct_enabled && p->state.direct_addr_count == 0) {
-        p->state.direct_addr_count = tr_tailscale_local_ipv4s(p->state.direct_addrs, 8);
-    }
-    tr_panel_update_direct_url_and_qr(&p->state);
-    tr_panel_relayout(p);
-}
-
-static void action_start_port_edit(tr_wl_panel_t *p) {
-    p->state.port_editing = true;
-    p->state.port_err = false;
-    snprintf(p->state.port_buf, sizeof(p->state.port_buf), "%u",
-             (unsigned)(p->state.direct_port ? p->state.direct_port : TR_DIRECT_DEFAULT_PORT));
-    p->dirty = true;
-}
-
-void tr_panel_action_commit_port_edit(tr_wl_panel_t *p) {
-    if (!p->state.port_editing) return;
-    char *end = NULL;
-    long val = strtol(p->state.port_buf, &end, 10);
-    if (!p->state.port_buf[0] || !end || *end != '\0' ||
-        !tr_settings_is_valid_direct_port((int)val, p->state.host_port)) {
-        p->state.port_err = true;
-        tr_panel_show_toast(p, "Port must be 1024-65535 (not 7443/17581)", 2400);
-        return;
-    }
-    uint16_t cur = p->state.direct_port ? p->state.direct_port : TR_DIRECT_DEFAULT_PORT;
-    if ((uint16_t)val == cur) {
-        p->state.port_editing = false;
-        p->state.port_err = false;
-        p->dirty = true;
-        return;
-    }
-    if (p->cfg.fuzz_steps > 0) {
-        p->state.direct_port = (uint16_t)val;
-        p->state.port_editing = false;
-        p->state.port_err = false;
-        tr_panel_update_direct_url_and_qr(&p->state);
-        p->dirty = true;
-        return;
-    }
-    if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "TailRemote host is not running", 2000);
-        return;
-    }
-    char payload[48];
-    snprintf(payload, sizeof(payload), "{\"port\":%ld}", val);
-    char err[128] = {0};
-    if (!tr_panel_post_local_direct(p->state.host_port, payload, &p->state, err, sizeof(err))) {
-        p->state.port_err = true;
-        tr_panel_show_toast(p, err[0] ? err : "Failed to update Direct Network port", 2400);
-        return;
-    }
-    p->state.port_editing = false;
-    p->state.port_err = false;
-    tr_panel_update_direct_url_and_qr(&p->state);
-    tr_panel_show_toast(p, "Direct Network port updated", 1800);
-}
-
-static void action_cycle_direct_addr(tr_wl_panel_t *p) {
-    if (p->state.direct_addr_count <= 1) return;
-    p->state.direct_addr_index = (p->state.direct_addr_index + 1) % p->state.direct_addr_count;
-    tr_panel_update_direct_url_and_qr(&p->state);
-    p->dirty = true;
-}
-
-static void action_rotate_direct_token(tr_wl_panel_t *p) {
-    if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "TailRemote host is not running", 2000);
-        return;
-    }
-    char err[128] = {0};
-    if (!tr_panel_post_local_direct(p->state.host_port, "{\"rotate\":true}", &p->state, err, sizeof(err))) {
-        tr_panel_show_toast(p, err[0] ? err : "Failed to rotate Direct Network token", 2000);
-        return;
-    }
-    tr_panel_update_direct_url_and_qr(&p->state);
-    tr_panel_show_toast(p, "Direct Network token rotated", 1600);
 }
 
 static void action_toggle_launch_at_login(tr_wl_panel_t *p) {
@@ -512,28 +407,9 @@ static void action_peer_copy_url(tr_wl_panel_t *p, int idx) {
 }
 
 void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
-    if (p->state.port_editing && hit.kind != TR_HIT_DIRECT_PORT) {
-        p->state.port_editing = false;
-        p->state.port_err = false;
-        p->dirty = true;
-    }
     switch (hit.kind) {
     case TR_HIT_CLOSE_BTN:
         p->running = false;
-        break;
-    case TR_HIT_TAB_TAILSCALE:
-        if (p->state.share_tab != TR_TAB_TAILSCALE) {
-            p->state.share_tab = TR_TAB_TAILSCALE;
-            if (p->cfg.fuzz_steps == 0) (void)tr_settings_save_share_tab_is_direct(false);
-            tr_panel_relayout(p);
-        }
-        break;
-    case TR_HIT_TAB_DIRECT:
-        if (p->state.share_tab != TR_TAB_DIRECT) {
-            p->state.share_tab = TR_TAB_DIRECT;
-            if (p->cfg.fuzz_steps == 0) (void)tr_settings_save_share_tab_is_direct(true);
-            tr_panel_relayout(p);
-        }
         break;
     case TR_HIT_COPY_BTN:
     case TR_HIT_QR_BADGE:
@@ -541,22 +417,6 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         break;
     case TR_HIT_AI_FIX:
         action_ai_fix(p);
-        break;
-    case TR_HIT_DIRECT_TOGGLE:
-        action_toggle_direct(p);
-        break;
-    case TR_HIT_DIRECT_PORT:
-        action_start_port_edit(p);
-        break;
-    case TR_HIT_DIRECT_ADDR:
-        action_cycle_direct_addr(p);
-        break;
-    case TR_HIT_DIRECT_COPY:
-    case TR_HIT_DIRECT_QR:
-        tr_panel_action_copy_direct_url(p);
-        break;
-    case TR_HIT_DIRECT_ROTATE:
-        action_rotate_direct_token(p);
         break;
     case TR_HIT_FOOTER_UPDATE:
         action_run_update(p);

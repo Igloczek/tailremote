@@ -251,57 +251,6 @@ private func makeSignalBarsView(isRelayed: Bool, latencyMs: Int?) -> CustomDrawV
 // MARK: - Pure-Swift Composite Hub Components
 
 @MainActor
-struct ShareTabButton {
-    let control = HubActionControl()
-    private let dot = HubTheme.makeDot(size: 6, color: .systemGreen)
-    private let label: NSTextField
-
-    init(title: String, onSelect: @escaping () -> Void) {
-        self.label = HubTheme.makeLabel(title, size: 11.5, weight: .medium, color: .secondaryLabelColor)
-        label.setContentHuggingPriority(.required, for: .horizontal)
-        label.setContentCompressionResistancePriority(.required, for: .horizontal)
-        control.wantsLayer = true
-        control.translatesAutoresizingMaskIntoConstraints = false
-        control.customAccessibilityRole = .radioButton
-        control.customAccessibilityLabel = title
-        control.customAccessibilityValue = 0
-        control.focusRingCornerRadius = 6
-        control.layer?.cornerRadius = 6
-        control.layer?.cornerCurve = .continuous
-        control.onClick = onSelect
-
-        let stack = HubTheme.makeStack([dot, label], orientation: .horizontal, alignment: .centerY, spacing: 5)
-        control.addSubview(stack)
-        stack.pinEdges(to: control, horizontal: 9, vertical: 4)
-
-        control.onAppearance = { ctrl, dark, _ in
-            guard let layer = ctrl.layer else { return }
-            if (ctrl.customAccessibilityValue as? Int) == 1 {
-                layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.14) : NSColor.controlBackgroundColor).cgColor
-                layer.borderWidth = dark ? 0.75 : 0
-                layer.borderColor = (dark ? NSColor.white.withAlphaComponent(0.10) : NSColor.clear).cgColor
-                layer.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.25 : 0.08).cgColor
-                layer.shadowRadius = 1.5
-                layer.shadowOffset = CGSize(width: 0, height: -0.5)
-                layer.shadowOpacity = 1
-            } else {
-                layer.backgroundColor = NSColor.clear.cgColor
-                layer.borderWidth = 0
-                layer.shadowOpacity = 0
-            }
-        }
-    }
-
-    func update(selected: Bool, active: Bool) {
-        control.customAccessibilityValue = selected ? 1 : 0
-        label.font = NSFont.systemFont(ofSize: 11.5, weight: selected ? .semibold : .medium)
-        label.textColor = selected ? .labelColor : .secondaryLabelColor
-        dot.style = .fill(active ? .systemGreen : NSColor.secondaryLabelColor.withAlphaComponent(0.35))
-        control.refreshAppearance()
-    }
-}
-
-@MainActor
 private struct PermissionRow {
     let view = NSView()
     private let iconName: String

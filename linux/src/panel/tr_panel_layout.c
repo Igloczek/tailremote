@@ -144,13 +144,10 @@ void tr_panel_build_palette(const tr_omarchy_theme_t *theme, tr_palette_t *p) {
     if (p->is_light) {
         p->surface = rgba_mix(bg, tr_panel_rgba_make(1.0, 1.0, 1.0, 1.0), 0.72);
         p->surface_alt = rgba_mix(bg, fg, 0.032);
-        p->seg_active = tr_panel_rgba_make(1.0, 1.0, 1.0, 1.0);
     } else {
         p->surface = rgba_mix(bg, fg, 0.055);
         p->surface_alt = rgba_mix(bg, fg, 0.028);
-        p->seg_active = rgba_mix(bg, fg, 0.14);
     }
-    p->seg_track = tr_panel_rgba_with_alpha(fg, p->is_light ? 0.06 : 0.07);
     p->hover = rgba_mix(bg, fg, 0.11);
     p->press = rgba_mix(bg, fg, 0.15);
     p->border = tr_panel_rgba_with_alpha(fg, p->is_light ? 0.12 : 0.10);
@@ -210,16 +207,8 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
     double m = (double)TR_OUTER_MARGIN;
     double cw = (double)w - 2.0 * m;
 
-    /* 1. Fixed Header (46px): Left status pill | Center segmented tabs | Right close button */
+    /* 1. Fixed Header (46px): Left status pill | Right close button */
     l->header = (tr_rect_t){ 0.0, 0.0, (double)w, (double)TR_HEADER_H };
-    double seg_w = 184.0;
-    double seg_h = 26.0;
-    double seg_x = floor(((double)w - seg_w) * 0.5);
-    double seg_y = 10.0;
-    l->seg_track = (tr_rect_t){ seg_x, seg_y, seg_w, seg_h };
-    l->tab_tailscale = (tr_rect_t){ seg_x + 2.0, seg_y + 2.0, 89.0, seg_h - 4.0 };
-    l->tab_direct = (tr_rect_t){ seg_x + 93.0, seg_y + 2.0, 89.0, seg_h - 4.0 };
-
     l->close_btn = (tr_rect_t){ (double)w - m - 26.0, 10.0, 26.0, 26.0 };
 
     /* 2. Share Section */
@@ -228,10 +217,6 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
     double pad = (double)TR_CARD_PAD;
     double qr_sz = (double)TR_QR_SIZE;
     double share_h = qr_sz + 2.0 * pad; /* 120px: exact 16px top/bottom/right around 88px QR */
-    if (st && st->share_tab == TR_TAB_DIRECT) {
-        /* Divider at y + 66.5 (bottom 67.0); QR zone below has exact 16px top/bottom/right around 88px QR */
-        share_h = st->direct_enabled ? (67.0 + pad + qr_sz + pad) : 72.0;
-    }
     l->share_card = (tr_rect_t){ m, share_y, cw, share_h };
 
     /* Tailscale Share Card controls */
@@ -246,42 +231,6 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
         l->share_card.x + pad,
         l->share_card.y + 70.0,
         ts_ready ? 122.0 : ai_btn_w, 34.0
-    };
-
-    /* Direct Network (LAN / VPN) Share Card controls */
-    l->direct_toggle = (tr_rect_t){
-        l->share_card.x + l->share_card.w - pad - 38.0,
-        l->share_card.y + 24.0,
-        38.0, 22.0
-    };
-    l->direct_port_pill = (tr_rect_t){
-        l->share_card.x + pad + 52.0 + 114.0,
-        l->share_card.y + 16.0,
-        54.0, 20.0
-    };
-    l->direct_qr = (tr_rect_t){
-        l->share_card.x + l->share_card.w - pad - qr_sz,
-        l->share_card.y + 67.0 + pad,
-        qr_sz, qr_sz
-    };
-    double addr_w = l->direct_qr.x - (l->share_card.x + pad) - 16.0;
-    if (addr_w > 224.0) addr_w = 224.0;
-    if (addr_w < 120.0) addr_w = 120.0;
-    l->direct_addr = (tr_rect_t){
-        l->share_card.x + pad,
-        l->direct_qr.y + 8.0,
-        addr_w, 30.0
-    };
-    bool dn_ready = st && st->direct_url[0] && !st->direct_error[0];
-    l->direct_copy = (tr_rect_t){
-        l->share_card.x + pad,
-        l->direct_addr.y + l->direct_addr.h + 10.0,
-        dn_ready ? 122.0 : ai_btn_w, 32.0
-    };
-    l->direct_rotate = (tr_rect_t){
-        l->direct_copy.x + l->direct_copy.w + 8.0,
-        l->direct_copy.y,
-        34.0, 32.0
     };
 
     /* 3. Footer Bar (bottom 44px) */
@@ -358,59 +307,20 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         h.kind = TR_HIT_CLOSE_BTN;
         return h;
     }
-    if (rect_contains(l->tab_tailscale, x, y)) {
-        h.kind = TR_HIT_TAB_TAILSCALE;
-        return h;
-    }
-    if (rect_contains(l->tab_direct, x, y)) {
-        h.kind = TR_HIT_TAB_DIRECT;
-        return h;
-    }
     if (rect_contains(l->header, x, y)) {
         h.kind = TR_HIT_HEADER_DRAG;
         return h;
     }
 
-    if (st->share_tab == TR_TAB_TAILSCALE) {
-        bool ts_ready = (st->url[0] != '\0' && st->network_error[0] == '\0');
-        if (rect_contains(l->copy_btn, x, y)) {
-            h.kind = ts_ready ? TR_HIT_COPY_BTN : TR_HIT_AI_FIX;
-            return h;
-        }
-        if (st->qr_valid && rect_contains(l->qr_badge, x, y)) {
-            h.kind = TR_HIT_QR_BADGE;
-            return h;
-        }
-    } else {
-        if (rect_contains(l->direct_toggle, x, y)) {
-            h.kind = TR_HIT_DIRECT_TOGGLE;
-            return h;
-        }
-        if (rect_contains(l->direct_port_pill, x, y)) {
-            h.kind = TR_HIT_DIRECT_PORT;
-            return h;
-        }
-        if (st->direct_enabled) {
-            if (st->direct_addr_count > 1 && rect_contains(l->direct_addr, x, y)) {
-                h.kind = TR_HIT_DIRECT_ADDR;
-                return h;
-            }
-            if (rect_contains(l->direct_copy, x, y)) {
-                bool dn_ready = (st->direct_url[0] != '\0' && st->direct_error[0] == '\0');
-                h.kind = dn_ready ? TR_HIT_DIRECT_COPY : TR_HIT_AI_FIX;
-                return h;
-            }
-            if (rect_contains(l->direct_rotate, x, y)) {
-                h.kind = TR_HIT_DIRECT_ROTATE;
-                return h;
-            }
-            if (st->direct_qr_valid && rect_contains(l->direct_qr, x, y)) {
-                h.kind = TR_HIT_DIRECT_QR;
-                return h;
-            }
-        }
+    bool ts_ready = (st->url[0] != '\0' && st->network_error[0] == '\0');
+    if (rect_contains(l->copy_btn, x, y)) {
+        h.kind = ts_ready ? TR_HIT_COPY_BTN : TR_HIT_AI_FIX;
+        return h;
     }
-
+    if (st->qr_valid && rect_contains(l->qr_badge, x, y)) {
+        h.kind = TR_HIT_QR_BADGE;
+        return h;
+    }
     if (rect_contains(l->footer_version, x, y)) {
         h.kind = (st->update_available && st->update_latest[0])
                      ? TR_HIT_FOOTER_UPDATE

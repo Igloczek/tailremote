@@ -468,7 +468,6 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
                  "https://github.com/LewisOrton/tailremote/releases/tag/v%s", preview_upd);
     }
 
-    st->share_tab = TR_TAB_TAILSCALE;
     st->direct_enabled = false;
     st->direct_port = 7444;
     snprintf(st->direct_token, sizeof(st->direct_token), "a8f3c92e1b4d7065");

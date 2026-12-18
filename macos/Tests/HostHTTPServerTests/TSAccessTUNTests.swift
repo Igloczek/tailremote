@@ -168,7 +168,7 @@ final class TSAccessTUNTests: XCTestCase {
     }
 
     @MainActor
-    func testHubUIShowsConciseTUNErrorWithCopyForAIAndPreservesDirectNetworkReady() {
+    func testHubUIShowsTUNErrorEvenWithLegacyDirectListener() {
         _ = NSApplication.shared
         let model = HubViewModel(
             host: HostController(),
@@ -212,7 +212,6 @@ final class TSAccessTUNTests: XCTestCase {
                 selectedDirectAddress: "",
                 directError: nil,
                 directCopied: false,
-                shareTab: .tailscale,
                 aiCopiedTarget: nil,
                 updaterState: .idle,
                 appVersion: "2.1.0"
@@ -240,6 +239,7 @@ final class TSAccessTUNTests: XCTestCase {
         XCTAssertTrue(visibleLabels(in: vc.emptyCard).contains(expectedSubtitle))
 
         vc.render(makeState(directEnabled: true), force: true)
-        XCTAssertEqual(vc.statusLabel.stringValue, lang.t("status.ready"))
+        XCTAssertEqual(vc.statusLabel.stringValue, lang.t("status.offline"))
+        XCTAssertTrue(visibleLabels(in: vc.tailscaleCard.view).contains(expectedSubtitle))
     }
 }

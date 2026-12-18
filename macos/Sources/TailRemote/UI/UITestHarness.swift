@@ -142,27 +142,10 @@ enum UITestHarness {
         check(vc.permissionsBanner.view.isHidden && !vc.shareCard.isHidden, "smoke-share")
         check(!vc.peersCard.isHidden && vc.emptyCard.isHidden, "smoke-peers")
 
-        check(vc.directTabBtn.control.accessibilityPerformPress(), "smoke-tab-direct")
+        check(!vc.tailscaleCard.view.isHidden, "smoke-unified-share")
+        model.directEnabled = false
         win.layoutIfNeeded()
-        check(model.shareTab == .direct && !vc.directCard.view.isHidden, "smoke-tab-direct-state")
-
-        check(vc.directCard.portPill.accessibilityPerformPress(), "smoke-popover-open")
-        pump(0.02)
-        check(vc.directCard.portPill.accessibilityPerformPress(), "smoke-popover-close")
-
-        model.performBatch {
-            model.directEnabled = false
-            model.directError = "Port in use"
-        }
-        win.layoutIfNeeded()
-        check(!vc.directCard.portPill.isHidden, "smoke-disabled-port-visible")
-        check(vc.directCard.portPill.accessibilityPerformPress(), "smoke-disabled-popover-open")
-        pump(0.02)
-        check(vc.directCard.portPill.accessibilityPerformPress(), "smoke-disabled-popover-close")
-
-        check(vc.tailscaleTabBtn.control.accessibilityPerformPress(), "smoke-tab-ts")
-        win.layoutIfNeeded()
-        check(model.shareTab == .tailscale && !vc.tailscaleCard.view.isHidden, "smoke-tab-ts-state")
+        check(!vc.tailscaleCard.view.isHidden, "smoke-unified-share-default")
 
         win.appearance = NSAppearance(named: .darkAqua)
         win.layoutIfNeeded()
@@ -202,14 +185,12 @@ enum UITestHarness {
         let langs = ["en", "zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt"]
         var state = seed
         var isOpen = win.isVisible
-        var popoverOpen = false
 
         for step in 0..<steps {
             let op = Int(nextRand(&state) % 11)
             switch op {
             case 0:
                 if isOpen {
-                    if popoverOpen { vc.directCard.togglePortPopover(); popoverOpen = false }
                     win.close()
                     isOpen = false
                 } else {
@@ -222,13 +203,9 @@ enum UITestHarness {
             case 2:
                 let ready = (nextRand(&state) % 3) != 0
                 model.performBatch { model.screenRecording = ready; model.accessibility = ready }
-                if !ready { popoverOpen = false }
             case 3:
                 if isOpen && model.screenRecording && model.accessibility {
-                    let toTailscale = (nextRand(&state) & 1) == 0
-                    let btn = toTailscale ? vc.tailscaleTabBtn.control : vc.directTabBtn.control
-                    _ = btn.accessibilityPerformPress()
-                    if toTailscale { popoverOpen = false }
+                    check(!vc.tailscaleCard.view.isHidden, "fuzz-unified-share")
                 }
             case 4:
                 let on = (nextRand(&state) & 1) == 1
@@ -241,10 +218,7 @@ enum UITestHarness {
                     model.directError = hasErr ? "Port in use" : nil
                 }
             case 5:
-                if isOpen && model.screenRecording && model.accessibility && model.shareTab == .direct {
-                    vc.directCard.togglePortPopover()
-                    popoverOpen.toggle()
-                }
+                model.connections = Int(nextRand(&state) % 3)
             case 6:
                 let count = Int(nextRand(&state) % UInt64(peers.count + 1))
                 let hasErr = count == 0 && (nextRand(&state) & 1) == 0
@@ -277,7 +251,6 @@ enum UITestHarness {
             if step & 15 == 0 { pump(0.002) }
         }
 
-        if popoverOpen { vc.directCard.togglePortPopover() }
         if !isOpen { delegate.showMainWindow(refreshPeers: false) }
         win.layoutIfNeeded()
         checkInvariants(win, "fuzz-final")

@@ -313,53 +313,11 @@ static void on_keyboard_modifiers(void *data, struct wl_keyboard *kbd, uint32_t 
     p->kbd_mods = depressed;
 }
 
-static int keycode_to_digit(uint32_t key) {
-    if (key >= TR_KEY_1 && key <= TR_KEY_9) return (int)(key - TR_KEY_1 + 1);
-    if (key == TR_KEY_0 || key == TR_KEY_KP0) return 0;
-    if (key >= TR_KEY_KP1 && key <= TR_KEY_KP3) return (int)(key - TR_KEY_KP1 + 1);
-    if (key >= TR_KEY_KP4 && key <= TR_KEY_KP6) return (int)(key - TR_KEY_KP4 + 4);
-    if (key >= TR_KEY_KP7 && key <= TR_KEY_KP9) return (int)(key - TR_KEY_KP7 + 7);
-    return -1;
-}
-
 static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial,
                             uint32_t time, uint32_t key, uint32_t state) {
     (void)kbd; (void)serial; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
-
-    if (p->state.port_editing) {
-        if (key == TR_KEY_ESC) {
-            p->state.port_editing = false;
-            p->state.port_err = false;
-            p->dirty = true;
-            return;
-        }
-        if (key == TR_KEY_ENTER || key == TR_KEY_KPENTER) {
-            tr_panel_action_commit_port_edit(p);
-            return;
-        }
-        if (key == TR_KEY_BACKSPACE) {
-            size_t len = strlen(p->state.port_buf);
-            if (len > 0) {
-                p->state.port_buf[len - 1] = '\0';
-                p->state.port_err = false;
-                p->dirty = true;
-            }
-            return;
-        }
-        int digit = keycode_to_digit(key);
-        if (digit >= 0) {
-            size_t len = strlen(p->state.port_buf);
-            if (len < 5) {
-                p->state.port_buf[len] = (char)('0' + digit);
-                p->state.port_buf[len + 1] = '\0';
-                p->state.port_err = false;
-                p->dirty = true;
-            }
-            return;
-        }
-    }
 
     /* Standard XKB modifier masks: Ctrl = bit 2 (0x4), Super/Meta = bit 6 (0x40) */
     bool ctrl_or_super = (p->kbd_mods & (0x04U | 0x40U)) != 0;
@@ -367,11 +325,7 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
     if (key == TR_KEY_ESC) {
         p->running = false;
     } else if (key == TR_KEY_C && ctrl_or_super) {
-        if (p->state.share_tab == TR_TAB_DIRECT) {
-            tr_panel_action_copy_direct_url(p);
-        } else {
-            tr_panel_action_copy_url(p);
-        }
+        tr_panel_action_copy_url(p);
     } else if (key == TR_KEY_Q && ctrl_or_super) {
         p->running = false;
     } else if (key == TR_KEY_F5 || (key == TR_KEY_R && ctrl_or_super)) {
@@ -475,7 +429,7 @@ static void fuzz_click_rect(tr_wl_panel_t *p, tr_rect_t r) {
 
 void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
     uint64_t r = fuzz_next(rng);
-    switch (r % 10U) {
+    switch (r % 7U) {
     case 0:
         on_pointer_motion(p, p->pointer, 0,
                           wl_fixed_from_double((double)(fuzz_next(rng) % (uint64_t)(p->width > 0 ? p->width : 1))),
@@ -489,37 +443,14 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
         on_pointer_motion(p, p->pointer, 0, 0, 0);
         on_pointer_button(p, p->pointer, 0, 0, BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
         break;
-    case 2: fuzz_click_rect(p, (r & 16U) ? p->layout.tab_direct : p->layout.tab_tailscale); break;
-    case 3:
-        if (p->state.share_tab != TR_TAB_DIRECT) fuzz_click_rect(p, p->layout.tab_direct);
-        fuzz_click_rect(p, p->layout.direct_toggle);
-        break;
-    case 4: {
-        if (p->state.share_tab != TR_TAB_DIRECT) fuzz_click_rect(p, p->layout.tab_direct);
-        if (!p->state.direct_enabled) fuzz_click_rect(p, p->layout.direct_toggle);
-        if (p->state.direct_enabled) {
-            tr_rect_t t[5] = { p->layout.direct_copy, p->layout.direct_qr,
-                               p->layout.direct_rotate, p->layout.direct_addr,
-                               p->layout.direct_port_pill };
-            uint64_t pick = fuzz_next(rng) % 5U;
-            fuzz_click_rect(p, t[pick]);
-            if (pick == 4U && p->state.port_editing) {
-                on_keyboard_key(p, p->keyboard, 0, 0, TR_KEY_BACKSPACE, WL_KEYBOARD_KEY_STATE_PRESSED);
-                on_keyboard_key(p, p->keyboard, 0, 0, TR_KEY_1 + (uint32_t)(fuzz_next(rng) % 8U), WL_KEYBOARD_KEY_STATE_PRESSED);
-                on_keyboard_key(p, p->keyboard, 0, 0, (r & 32U) ? TR_KEY_ENTER : TR_KEY_ESC, WL_KEYBOARD_KEY_STATE_PRESSED);
-            }
-        }
-        break;
-    }
-    case 5:
-        if (p->state.share_tab != TR_TAB_TAILSCALE) fuzz_click_rect(p, p->layout.tab_tailscale);
+    case 2:
         fuzz_click_rect(p, (r & 16U) ? p->layout.copy_btn : p->layout.qr_badge);
         break;
-    case 6:
+    case 3:
         on_pointer_axis(p, p->pointer, 0, WL_POINTER_AXIS_VERTICAL_SCROLL,
                         wl_fixed_from_double(((r & 16U) ? 1.0 : -1.0) * (double)(12 + (fuzz_next(rng) % 48U))));
         break;
-    case 7:
+    case 4:
         if (p->state.peer_count > 0) {
             tr_rect_t row = tr_panel_peer_row_rect(&p->layout, (size_t)(fuzz_next(rng) % p->state.peer_count), p->scroll_y);
             if (row.y >= p->layout.peers_card.y && row.y + row.h <= p->layout.peers_card.y + p->layout.peers_card.h) {
@@ -528,7 +459,7 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
             }
         }
         break;
-    case 8:
+    case 5:
         fuzz_click_rect(p, (r & 16U) ? p->layout.footer_version : p->layout.launch_login_hit);
         break;
     default: {

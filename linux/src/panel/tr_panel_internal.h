@@ -191,9 +191,7 @@ void tr_panel_cleanup_wake(tr_wl_panel_t *p);
 void tr_panel_poll_update_result(tr_wl_panel_t *p);
 void tr_panel_cleanup_update(tr_wl_panel_t *p);
 void tr_panel_action_copy_url(tr_wl_panel_t *p);
-void tr_panel_action_copy_direct_url(tr_wl_panel_t *p);
 void tr_panel_relayout(tr_wl_panel_t *p);
-void tr_panel_action_commit_port_edit(tr_wl_panel_t *p);
 void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit);
 
 extern const struct xdg_surface_listener tr_panel_xdg_surface_listener;

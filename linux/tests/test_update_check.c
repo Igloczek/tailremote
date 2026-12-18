@@ -323,10 +323,22 @@ static void test_terminal_launch_fallthrough(void) {
     (void)rmdir(tmpdir);
 }
 
+static void test_unified_share_layout(void) {
+    tr_panel_state_t st = {0};
+    snprintf(st.url, sizeof(st.url), "https://host.example.ts.net:7443");
+    tr_layout_t layout;
+    for (int direct = 0; direct <= 1; ++direct) {
+        st.direct_enabled = direct;
+        tr_panel_compute_layout(TR_PANEL_MIN_W, TR_PANEL_MIN_H, &st, &layout);
+        CHECK(tr_panel_hit_test(&layout, &st, 0, layout.width / 2.0, 23).kind == TR_HIT_HEADER_DRAG);
+        CHECK(tr_panel_hit_test(&layout, &st, 0, layout.copy_btn.x + 2,
+                                layout.copy_btn.y + 2).kind == TR_HIT_COPY_BTN);
+    }
+}
+
 static void test_panel_footer_update_layout(void) {
     tr_panel_state_t idle_st;
     memset(&idle_st, 0, sizeof(idle_st));
-    idle_st.share_tab = TR_TAB_DIRECT;
     idle_st.direct_enabled = true;
 
     tr_panel_state_t upd_st = idle_st;
@@ -361,6 +373,7 @@ int main(void) {
     test_terminal_argv_builder();
     test_terminal_launch_fallthrough();
     test_fetch_cancellation();
+    test_unified_share_layout();
     test_panel_footer_update_layout();
     printf("[test_update_check] PASS (%d checks)\n", g_checks);
     return 0;
