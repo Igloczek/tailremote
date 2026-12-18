@@ -1,3 +1,7 @@
+# TailRemote on KDE Plasma
+
+See the [Linux host guide](../linux/README.md) for portal requirements. Viewing the device list or checking status does not request screen access. Connecting starts the upstream RemoteDesktop session. Disconnecting stops physical capture. Virtual displays follow the upstream lease policy.
+
 ## Automatic LAN media
 
 Use the usual Tailscale Serve URL on and off the local network. Signaling
@@ -49,3 +53,6 @@ package, then add `/usr/bin/tailremote-tray` to Plasma Autostart or copy
 `~/.config/autostart/`. Click TailRemote to show or hide the device list.
 Closing the panel or quitting the tray leaves the host running. Plasma's
 separate Remote Control indicator ends the screen-sharing session.
+
+While a portal session is open the tray icon becomes passive so Plasma can
+show its own sharing indicator. It returns when the last portal session closes.

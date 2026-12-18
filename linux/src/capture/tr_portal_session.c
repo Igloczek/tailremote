@@ -454,6 +454,8 @@ static int portal_step_open_pw_remote(sd_bus *bus, const char *session_handle) {
     return dup_fd;
 }
 
+#define TR_SHARING_NAME "org.tailremote.ScreenSharing"
+
 static int on_portal_session_closed(sd_bus_message *m, void *userdata, sd_bus_error *ret_err) {
     (void)m;
     (void)ret_err;
@@ -463,6 +465,7 @@ static int on_portal_session_closed(sd_bus_message *m, void *userdata, sd_bus_er
     }
     atomic_store(&ps->open, false);
     ps->revoked = true;
+    (void)sd_bus_release_name_async(ps->bus, NULL, TR_SHARING_NAME, NULL, NULL);
     if (ps->pw_fd >= 0) {
         close(ps->pw_fd);
         ps->pw_fd = -1;
@@ -591,6 +594,9 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
         tr_portal_session_unref(ps);
         return NULL;
     }
+    /* Each portal owns its own bus connection. Queue the tray signal so that
+     * closing one viewer leaves the indicator passive for the others. */
+    (void)sd_bus_request_name(ps->bus, TR_SHARING_NAME, SD_BUS_NAME_QUEUE);
     tr_portal_monitor_start(ps);
     return ps;
 #endif
@@ -624,6 +630,7 @@ void tr_portal_session_close(tr_portal_session_t *ps) {
         if (ps->bus && ps->session_handle[0]) {
             (void)sd_bus_call_method(ps->bus, TR_PORTAL_DEST, ps->session_handle,
                                      TR_PORTAL_IFACE_SESS, "Close", NULL, NULL, "");
+            (void)sd_bus_release_name_async(ps->bus, NULL, TR_SHARING_NAME, NULL, NULL);
             (void)sd_bus_flush(ps->bus);
         }
 #endif

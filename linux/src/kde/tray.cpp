@@ -1,6 +1,8 @@
 #include <KStatusNotifierItem>
 #include <QApplication>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusServiceWatcher>
 #include <QMenu>
 #include <QProcess>
 
@@ -19,7 +21,17 @@ int main(int argc, char **argv)
     item.setTitle("TailRemote");
     item.setIconByName("tailremote");
     item.setToolTip("tailremote", "TailRemote", "Show or hide the device list");
-    item.setStatus(KStatusNotifierItem::Active);
+    const QString sharing = "org.tailremote.ScreenSharing";
+    auto bus = QDBusConnection::sessionBus();
+    QDBusServiceWatcher watcher(sharing, bus, QDBusServiceWatcher::WatchForOwnerChange);
+    auto updateStatus = [&item](bool active) {
+        item.setStatus(active ? KStatusNotifierItem::Passive : KStatusNotifierItem::Active);
+    };
+    QObject::connect(&watcher, &QDBusServiceWatcher::serviceOwnerChanged, &item,
+                     [updateStatus](const QString &, const QString &, const QString &owner) {
+                         updateStatus(!owner.isEmpty());
+                     });
+    updateStatus(bus.interface()->isServiceRegistered(sharing).value());
     item.setStandardActionsEnabled(false);
     auto *menu = new QMenu;
     auto toggle = [&panel]() {

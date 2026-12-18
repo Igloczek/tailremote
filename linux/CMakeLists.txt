@@ -624,7 +624,7 @@ endif()
 
 if(BUILD_TESTING)
   add_executable(test_panel tests/test_panel.c src/panel/tr_panel_layout.c
-    src/panel/tr_panel_theme.c src/tr_omarchy.c)
+    src/panel/tr_panel_theme.c src/tr_omarchy.c src/tr_proc.c src/util/tr_proc_spawn.c)
   target_include_directories(test_panel PRIVATE include src "${TR_SHARED_DIR}")
   target_compile_definitions(test_panel PRIVATE _GNU_SOURCE)
   target_link_libraries(test_panel PRIVATE m)
