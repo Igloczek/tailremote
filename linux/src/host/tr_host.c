@@ -1,5 +1,6 @@
 #include "tr_host_internal.h"
 #include "tr_settings.h"
+#include "portal/tr_portal.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -222,6 +223,9 @@ bool tr_host_update_idle_state_locked(tr_host_t *host) {
             any_active = true;
         }
     }
+#ifdef TAILREMOTE_HAS_PORTAL
+    tr_portal_reap_idle(any_active);
+#endif
     if (any_active) {
         host->idle_since_ms = 0;
         return false;
@@ -385,6 +389,9 @@ static void cleanup_idle_virtual_display(tr_host_t *host) {
             any_active = true;
         }
     }
+#ifdef TAILREMOTE_HAS_PORTAL
+    tr_portal_reap_idle(any_active);
+#endif
     if (any_active) {
         host->idle_since_ms = 0;
     } else if (host->dynamic_headless && host->headless_name[0] != '\0') {

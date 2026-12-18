@@ -29,6 +29,8 @@ typedef struct {
 /* Start consent once. Restart the host after denial or revocation. */
 void tr_portal_request_async(void);
 bool tr_portal_pending(void);
+/* Called with the host session list locked. */
+void tr_portal_reap_idle(bool active);
 /* Copy the session's streams; returns count (0 when no session). */
 int  tr_portal_streams(tr_portal_stream_t *out, int max_out);
 /* Stream by id ("" / NULL = first). */

@@ -28,15 +28,16 @@ command above. For an installed host, enabling the unit starts it at login.
 
 ## Consent and limitations
 
-1. Open the host URL from another device on the tailnet. The first display
-   query starts the KDE screen-sharing prompt. The viewer waits while the
+1. Open the host URL from another device on the tailnet. The viewer requests
+   screen sharing when connecting. The first request starts the KDE screen-sharing prompt. The viewer waits while the
    request is pending. Select a monitor and confirm access on the host.
 2. The host requests keyboard and pointer access. If KDE issues a restore
    token, the host saves it under
    `$XDG_CONFIG_HOME/tailremote/portal-restore-token` (default
    `~/.config/tailremote/portal-restore-token`, mode 0600). Keep it private.
-   Closing the viewer leaves sharing available until the host exits or
-   sharing is stopped in KDE.
+   Listing devices or opening the panel never requests screen sharing.
+   The host releases access shortly after the last viewer disconnects.
+   An abandoned connection attempt expires after 20 seconds of idle time.
 3. After cancellation or revocation, restart the host to request access
    again. Status polling cannot reopen a rejected request.
 4. Set output resolution and scaling before authorization. KWin can retain
@@ -117,5 +118,8 @@ Qt 6 DBus and KF6 StatusNotifierItem). On Arch run
 package, then add `/usr/bin/tailremote-tray` to Plasma Autostart or copy
 `/usr/share/tailremote/tailremote-tray.desktop` to
 `~/.config/autostart/`. Click TailRemote to show or hide the device list.
-Closing the panel or quitting the tray leaves the host running. Plasma's
-separate Remote Control indicator ends the screen-sharing session.
+Closing the panel or quitting the tray leaves the host running. While sharing,
+TailRemote moves into Plasma’s tray overflow so the system Remote Control
+indicator stays visible. Its End action revokes the session. TailRemote
+returns to the panel when sharing stops. This uses Plasma’s default
+automatic visibility setting for the TailRemote item.

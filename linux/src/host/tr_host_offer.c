@@ -449,7 +449,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
             if (!host->sessions[i]) {
                 s->created_ms = tr_host_now_ms();
                 host->sessions[i] = s;
-                host->idle_since_ms = 0;
+                (void)tr_host_update_idle_state_locked(host);
                 if (host->headless_name[0] && strcmp(s->display_id, host->headless_name) == 0) {
                     host->vdisp_lease_until_ms = 0;
                 }

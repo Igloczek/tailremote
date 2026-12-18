@@ -1,5 +1,7 @@
 #include "tr_host_internal.h"
 #include "tr_settings.h"
+#include "portal/tr_portal.h"
+#include "capture/tr_capture_alt.h"
 
 #include <arpa/inet.h>
 #include <stdio.h>
@@ -511,6 +513,14 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     }
 
     /* API Routes */
+#ifdef TAILREMOTE_HAS_PORTAL
+    if (!local && tr_display_alt_active() && !strcmp(req->method, "POST") &&
+        !strcmp(req->path, "/api/screen-share")) {
+        tr_portal_request_async();
+        tr_host_handle_status(host, conn, req, is_direct_req);
+        return;
+    }
+#endif
     if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/device") == 0) {
         tr_host_handle_device(host, conn, req, is_direct_req);
         return;

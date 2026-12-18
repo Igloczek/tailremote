@@ -57,6 +57,8 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     tr_jb_kv_str(&jb, "name", host->hostname);
     tr_jb_kv_str(&jb, "platform", "linux");
 #ifdef TAILREMOTE_HAS_PORTAL
+    if (tr_display_alt_active() && !local)
+        tr_jb_kv_bool(&jb, "screenShareOnDemand", true);
     if (awaiting_consent) tr_jb_kv_bool(&jb, "awaitingScreenConsent", true);
 #endif
     tr_jb_kv_str(&jb, "deviceType", host->device_type ? host->device_type : "desktop");

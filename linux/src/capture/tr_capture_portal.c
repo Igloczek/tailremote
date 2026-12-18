@@ -175,16 +175,12 @@ static const tr_capture_alt_ops_t k_portal_capture = {
 
 /* ---------------- displays ---------------- */
 
-/* Monitors are known only once the user (or a stored restore token) has
- * granted a session. Until then the list is empty and opening is started in
- * the background, so status requests never block on the consent dialog. */
+/* Enumeration is read-only. Only a viewer starting a connection can
+ * request access, never the panel, peer discovery or status polling. */
 static int pdisp_list(tr_display_t *out, int max_out) {
     if (!out || max_out <= 0) return -1;
     tr_portal_stream_t st[TR_PORTAL_MAX_STREAMS];
     int n = tr_portal_streams(st, TR_PORTAL_MAX_STREAMS);
-    if (n == 0) {
-        tr_portal_request_async();
-    }
     if (n > max_out) n = max_out;
     for (int i = 0; i < n; i++) {
         tr_display_t *d = &out[i];

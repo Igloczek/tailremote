@@ -46,6 +46,7 @@ static int test_cancel(void) {
         if (sd_bus_process(bus, NULL) == 0) sd_bus_wait(bus, 10000);
     }
     CHECK(requests == 1 && !tr_portal_pending() && !tr_portal_session_alive());
+    tr_portal_reap_idle(false);
     tr_portal_request_async();
     CHECK(!tr_portal_pending());
     CHECK(tr_portal_pointer_button(1, true) < 0);
@@ -74,6 +75,7 @@ int main(int argc, char **argv) {
     tr_portal_request_async();
     for (int i = 0; i < 1000 && tr_portal_pending(); i++) usleep(1000);
     CHECK(!tr_portal_pending() && !tr_portal_session_alive());
+    tr_portal_reap_idle(false);
     tr_portal_request_async();
     CHECK(!tr_portal_pending());
     CHECK(tr_portal_open_pipewire_remote() == -1);

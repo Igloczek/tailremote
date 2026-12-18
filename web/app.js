@@ -330,6 +330,10 @@ function startViewer() {
     try {
       let status = await api('/api/status');
       if (!isSelectionCurrent(generation)) return;
+      if (status.screenShareOnDemand && !status.sameDevice) {
+        status = await api('/api/screen-share', 'POST', {});
+        if (!isSelectionCurrent(generation)) return;
+      }
       while (status.awaitingScreenConsent && !status.sameDevice) {
         showConnection(t('conn.screenConsent'));
         await new Promise((resolve) => setTimeout(resolve, 1000));

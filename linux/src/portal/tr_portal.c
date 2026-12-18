@@ -67,6 +67,7 @@ static char g_session[256];
 static bool g_alive;
 static bool g_opening;
 static bool g_requested;
+static int64_t g_idle_deadline;
 static tr_portal_stream_t g_streams[TR_PORTAL_MAX_STREAMS];
 static int g_nstreams;
 static sd_bus_slot *g_closed_slot;
@@ -413,7 +414,7 @@ static int open_session(sd_bus *bus, int timeout_ms,
     return 0;
 }
 
-/* Authorize once per host process. A denied or revoked session must never
+/* A denied or revoked session must never
  * be recreated by status polling or a reconnecting capture thread. */
 static void *async_main(void *arg) {
     (void)arg;
@@ -439,7 +440,11 @@ static void *async_main(void *arg) {
         snprintf(g_session, sizeof(g_session), "%s", sess);
         g_nstreams = sc->n;
         memcpy(g_streams, sc->streams, sizeof(g_streams));
+        /* The name expires with this portal connection, including on crash.
+         * Plasma already displays its own Remote Control item while sharing. */
+        (void)sd_bus_request_name(g_bus, "org.tailremote.ScreenSharing", 0);
         g_alive = true;
+        g_idle_deadline = mono_ms() + 20000; /* allow the initial offer */
         sd_bus_match_signal(g_bus, &g_closed_slot, P_BUS, g_session, P_SESS, "Closed", on_session_closed, NULL);
         fprintf(stderr, "[portal] session started: %d stream(s), restore token %s\n", g_nstreams,
                 sc->token[0] ? "saved" : "not provided");
@@ -453,6 +458,7 @@ static void *async_main(void *arg) {
 
 void tr_portal_request_async(void) {
     pthread_mutex_lock(&g_mu);
+    if (g_alive) g_idle_deadline = mono_ms() + 20000;
     if (!g_requested) {
         pthread_t thread;
         g_opening = true;
@@ -487,6 +493,24 @@ static void check_session_locked(void) {
     g_bus = sd_bus_flush_close_unref(g_bus);
     tr_geometry_destroy(g_geometry);
     g_geometry = NULL;
+}
+
+void tr_portal_reap_idle(bool active) {
+    pthread_mutex_lock(&g_mu);
+    if (active) {
+        g_idle_deadline = 0;
+    } else if (g_alive) {
+        check_session_locked();
+        if (!g_idle_deadline) g_idle_deadline = mono_ms() + 1500;
+        if (g_alive && mono_ms() >= g_idle_deadline) {
+            /* Only our own idle close permits another request. A desktop
+             * revocation or a geometry change keeps g_requested latched. */
+            g_alive = false;
+            g_requested = false;
+            check_session_locked();
+        }
+    }
+    pthread_mutex_unlock(&g_mu);
 }
 
 int tr_portal_streams(tr_portal_stream_t *out, int max_out) {
