@@ -98,6 +98,7 @@ struct DirectNetworkInterface: Equatable, Sendable {
     let name: String
     let address: String
     let label: String
+    var netmask: UInt32? = nil
 }
 
 enum DirectNetwork {
@@ -204,7 +205,12 @@ enum DirectNetwork {
 
             let name = String(cString: current.pointee.ifa_name)
             let kind = classify(ip: ip, interfaceName: name)
-            let item = DirectNetworkInterface(name: name, address: ip, label: "\(kind) · \(ip)")
+            let mask = current.pointee.ifa_netmask.map {
+                $0.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                    UInt32(bigEndian: $0.pointee.sin_addr.s_addr)
+                }
+            }
+            let item = DirectNetworkInterface(name: name, address: ip, label: "\(kind) · \(ip)", netmask: mask)
             if isLinkLocal {
                 linkLocalResults.append(item)
             } else {
@@ -229,6 +235,33 @@ enum DirectNetwork {
         return (sortedActive, sortedLinkLocal)
     }
 
+    /// CurAddr can be a NAT gateway, an IPv6 endpoint or absent. Use it only
+    /// to order local interfaces. Authenticated ICE determines reachability.
+    static func autoLANAddresses(for viewer: TSAccess.Node?, interfaces: () -> [DirectNetworkInterface] = interfaces) -> [String] {
+        guard let viewer else { return [] }
+        func ipv4(_ value: String) -> UInt32? {
+            var addr = in_addr()
+            guard inet_pton(AF_INET, normalizeMappedIPv4(value), &addr) == 1 else { return nil }
+            return UInt32(bigEndian: addr.s_addr)
+        }
+        let hint = viewer.CurAddr.map(stripPort).flatMap(ipv4)
+        var preferred = [String]()
+        var others = [String]()
+        for interface in interfaces() {
+            let name = interface.name
+            guard name.hasPrefix("en"), name.count > 2,
+                  name.utf8.dropFirst(2).allSatisfy({ (48...57).contains($0) }),
+                  let ip = ipv4(interface.address),
+                  ip >> 24 == 10 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8 else { continue }
+            if let peer = hint, let mask = interface.netmask, mask != 0,
+               (ip & mask) == (peer & mask) {
+                preferred.append(interface.address)
+            } else {
+                others.append(interface.address)
+            }
+        }
+        return Array((preferred + others).prefix(4))
+    }
     static func shareURL(ip: String, port: UInt16, token: String) -> String {
         if DirectNetworkConfig.isShortToken(token) {
             return "http://\(ip):\(port)/t/\(token)"

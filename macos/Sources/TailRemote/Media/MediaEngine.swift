@@ -11,6 +11,8 @@ struct MediaTransportOfferOptions {
     var hevcLevel: Int? = nil
     var audio: Bool = false
     var hostIPs: [String]
+    var physicalLANIPs: [String] = []
+    var lanIPs: [String] { direct ? [] : physicalLANIPs }
     var direct: Bool = false
     var fixedBenchmarkBitrateBps: Int? = nil
 }
@@ -269,6 +271,7 @@ final class MediaEngine {
                 hevcLevel: hevcLevel,
                 audio: audio,
                 hostIPs: hostIPs,
+                physicalLANIPs: DirectNetwork.autoLANAddresses(for: viewer),
                 direct: direct,
                 fixedBenchmarkBitrateBps: fixedRateBps
             )

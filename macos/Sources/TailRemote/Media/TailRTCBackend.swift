@@ -489,7 +489,17 @@ final class TailRTCSession {
             tailrtc_set_bitrate_limits(rtc, 300_000, UInt32(capBps))
         }
 
-        let (rc, answerSDP) = Self.callOfferAPI(offerSDP: options.sdp, hostIPs: options.hostIPs) { offerPtr, ips, count, buf, cap in
+        var hostIPs = options.hostIPs
+        if !options.lanIPs.isEmpty {
+            let addresses = options.lanIPs.compactMap { strdup($0) }
+            defer { addresses.forEach { free($0) } }
+            let pointers: [UnsafePointer<CChar>?] = addresses.map { UnsafePointer($0) }
+            if pointers.count == options.lanIPs.count,
+               tailrtc_enable_auto_lan(rtc, pointers, pointers.count) == 0 {
+                hostIPs = options.lanIPs + hostIPs
+            }
+        }
+        let (rc, answerSDP) = Self.callOfferAPI(offerSDP: options.sdp, hostIPs: hostIPs) { offerPtr, ips, count, buf, cap in
             tailrtc_handle_offer(rtc, offerPtr, ips, count, buf, cap)
         }
         guard rc == 0 else {
@@ -542,7 +552,7 @@ final class TailRTCSession {
         try await onNegotiated?(limits)
         guard !closed else { throw MediaError("Session closed.") }
 
-        negotiatedHostIPs = options.hostIPs
+        negotiatedHostIPs = hostIPs
         if stats.audio_enabled != 0 {
             enableAudioPipeline()
         }
