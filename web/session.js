@@ -1,4 +1,5 @@
 import { createJitterBufferController, setViewerOffer, supportsEfficientHEVC } from './codec.js';
+import { isPrivateIPv4 } from './panels.js';
 import { api } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
 import { t } from './i18n.js';
@@ -25,6 +26,49 @@ const ALLOWED_CURSOR_SHAPES = new Set([
   'default', 'text', 'pointer', 'ew-resize', 'ns-resize', 'nwse-resize',
   'nesw-resize', 'move', 'wait', 'progress', 'crosshair', 'not-allowed', 'grab', 'grabbing',
 ]);
+
+// ICE priority alone can let a fast tunnel response win before LAN is checked.
+// TailRTC bundles media on one transport and advertises trickle support.
+export async function applyViewerAnswer(pc, sdp) {
+  const delayed = [];
+  let hasLan = false;
+  let index = -1;
+  const lines = sdp.split(/\r?\n/);
+  const local = lines.filter((line) => {
+    if (line.startsWith('m=')) index++;
+    if (line === 'a=end-of-candidates') return false;
+    if (!line.startsWith('a=candidate:')) return true;
+    const fields = line.split(/\s+/);
+    if (fields[7] !== 'host' || fields[2].toLowerCase() !== 'udp') return true;
+    const address = fields[4];
+    if (isPrivateIPv4(address)) hasLan = true;
+    else if (/^(100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|fd7a:115c:a1e0:)/i.test(address)) {
+      delayed.push({ candidate: line.slice(2), sdpMLineIndex: index });
+      return false;
+    }
+    return true;
+  });
+  if (!hasLan || !delayed.length || !sdp.includes('a=ice-options:trickle')) {
+    return pc.setRemoteDescription({ type: 'answer', sdp });
+  }
+  await pc.setRemoteDescription({ type: 'answer', sdp: local.join('\r\n') });
+  const ready = () => ['connected', 'completed', 'closed'].includes(pc.iceConnectionState);
+  if (!ready()) {
+    await new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        pc.removeEventListener('iceconnectionstatechange', changed);
+        resolve();
+      };
+      const changed = () => { if (ready() || pc.iceConnectionState === 'failed') finish(); };
+      const timer = setTimeout(finish, 450);
+      pc.addEventListener('iceconnectionstatechange', changed);
+    });
+  }
+  if (pc.signalingState === 'closed') return;
+  if (!ready()) await Promise.all(delayed.map((candidate) => pc.addIceCandidate(candidate)));
+  await pc.addIceCandidate(null);
+}
 
 export function codecName(name) {
   return String(name)
@@ -677,7 +721,7 @@ export function initSession({
         retire(session);
         return;
       }
-      await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+      await applyViewerAnswer(pc, answer.sdp);
       if (generation !== version) return;
       $('sound').disabled = false;
       ensureVideoPlaying();
