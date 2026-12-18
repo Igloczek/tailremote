@@ -128,6 +128,7 @@ set(TR_LINUX_SOURCES
   src/util/tr_hypr.c
   src/tr_settings.c
   src/tr_tailscale.c
+  src/tr_lan.c
   src/transfer/tr_transfer.c
   src/transfer/tr_transfer_clipboard.c
   ${TR_WOL_SOURCES}
@@ -250,6 +251,13 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(test_lan tests/test_lan.c src/tr_lan.c)
+  target_include_directories(test_lan PRIVATE src)
+  target_compile_definitions(test_lan PRIVATE _GNU_SOURCE)
+  target_compile_options(test_lan PRIVATE -Wall -Wextra -Werror)
+  target_link_options(test_lan PRIVATE -Wl,--wrap=getifaddrs,--wrap=freeifaddrs,--wrap=access)
+  add_test(NAME test_lan COMMAND test_lan)
+
   add_executable(test_input_xkb
     tests/test_input_xkb.c
     src/input/tr_input_xkb.c

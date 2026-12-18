@@ -328,7 +328,7 @@ static void on_rtc_datachannel_message(void *userdata, const uint8_t *data, size
     tr_host_media_on_datachannel_message((tr_session_t *)userdata, data, len);
 }
 
-tailrtc_t *tr_host_create_rtc(tr_session_t *s) {
+tailrtc_t *tr_host_create_rtc(tr_session_t *s, bool auto_lan) {
     tailrtc_config_t rcfg;
     memset(&rcfg, 0, sizeof(rcfg));
     rcfg.user_data = s;
@@ -343,6 +343,10 @@ tailrtc_t *tr_host_create_rtc(tr_session_t *s) {
     rcfg.mtu = 1200;
     rcfg.tailscale_only = (!s->direct && !s->host->cfg.allow_local_offer) ? 1 : 0;
 
+    if (auto_lan && rcfg.tailscale_only) {
+        rcfg.port_min = s->host->cfg.lan_port_min;
+        rcfg.port_max = s->host->cfg.lan_port_max;
+    }
     return tailrtc_create(&rcfg);
 }
 

@@ -78,3 +78,28 @@ test('resolveHostCaptureCause maps session-locked and ignores unrelated status',
   assert.equal(resolveHostCaptureCause({ lastSessionError: 'BitBlt desktop (HRESULT 0x80070006)' }), null);
   assert.equal(resolveHostCaptureCause(null), null);
 });
+
+test('LAN media path overrides only Tailscale status for selected private host pairs', async () => {
+  const { selectedLanCandidate, mediaNetworkPath, formatNetworkPath } = await import('../web/panel-stream.js');
+  const pair = { remoteCandidateId: 'remote', state: 'succeeded' };
+  const remote = { candidateType: 'host' };
+  const report = new Map([['remote', remote]]);
+  for (const address of ['10.0.0.1', '172.16.0.1', '172.31.255.9', '192.168.3.2']) {
+    remote.address = address;
+    const lan = selectedLanCandidate(report, pair);
+    assert.equal(lan, true);
+    assert.equal(formatNetworkPath(mediaNetworkPath('relay:fra', lan)), 'LAN');
+    assert.equal(formatNetworkPath(mediaNetworkPath('direct', lan)), 'LAN');
+    assert.equal(mediaNetworkPath('', lan), '');
+  }
+  assert.equal(selectedLanCandidate(report, undefined), false);
+  assert.equal(selectedLanCandidate(report, { ...pair, state: 'failed' }), false);
+  remote.candidateType = 'relay';
+  assert.equal(selectedLanCandidate(report, pair), false);
+  remote.candidateType = 'host';
+  for (const address of ['172.15.0.1', '172.32.0.1', '192.169.0.1', '100.70.1.1', '10.0.0.256', 'peer.local', '']) {
+    remote.address = address;
+    assert.equal(selectedLanCandidate(report, pair), false);
+  }
+  assert.equal(formatNetworkPath(mediaNetworkPath('relay:fra', false)), 'DERP (fra)');
+});

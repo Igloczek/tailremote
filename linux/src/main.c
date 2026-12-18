@@ -2,6 +2,7 @@
 #include "tr_encoder.h"
 #include "host/tr_host.h"
 #include "tr_json.h"
+#include "tr_lan.h"
 #include "tr_omarchy.h"
 #include "panel/tr_panel.h"
 #include "tr_settings.h"
@@ -540,6 +541,13 @@ static int cmd_up(int argc, char **argv) {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
             return 1;
         }
+    }
+
+    const char *range = getenv("TAILREMOTE_UDP_PORT_RANGE");
+    if (range && !cfg.direct_mode && !cfg.allow_local_offer &&
+        !tr_lan_port_range(range, &cfg.lan_port_min, &cfg.lan_port_max)) {
+        fprintf(stderr, "Invalid TAILREMOTE_UDP_PORT_RANGE (expected min-max, 1024 to 65535)\n");
+        return 1;
     }
 
     signal(SIGPIPE, SIG_IGN);
