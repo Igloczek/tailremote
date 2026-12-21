@@ -1,0 +1,21 @@
+[Unit]
+Description=TailRemote host on the X display of a running Xvfb
+Documentation=https://github.com/Igloczek/tailremote/blob/feat/x11-headless/linux/X11.md
+After=network-online.target
+
+[Service]
+Type=simple
+# The follower finds the Xvfb, sets DISPLAY and restarts the host when it changes.
+# --no-serve: the tailnet-only HTTPS entry on :7443 is added once by the installer,
+# so the host never edits the Tailscale Serve config at run time.
+Environment=TAILREMOTE_BIN=/usr/local/bin/tailremote
+Environment=TAILREMOTE_X11_UNIT=iglo.code.service
+ExecStart=/usr/local/bin/tailremote-x11-follow --no-serve --https-port 7443
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+KillMode=mixed
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

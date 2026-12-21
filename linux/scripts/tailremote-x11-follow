@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Run `tailremote up` on the display of a running Xvfb and follow it.
+#
+# Some programs start their own Xvfb on a free display number (for example
+# with -displayfd), so the number is not known in advance and changes when
+# the Xvfb is restarted. This script finds the Xvfb that the current user
+# runs, starts the host with DISPLAY set to it, and restarts the host when
+# that Xvfb goes away or another one replaces it. Without an Xvfb it waits.
+#
+# Environment:
+#   TAILREMOTE_BIN        host binary (default: tailremote from PATH)
+#   TAILREMOTE_X11_UNIT   prefer an Xvfb in this systemd unit's cgroup
+#                         (for example iglo.code.service)
+#   TAILREMOTE_X11_POLL   seconds between checks (default 3)
+# Arguments are passed on to `tailremote up`.
+set -u
+
+BIN=${TAILREMOTE_BIN:-tailremote}
+UNIT=${TAILREMOTE_X11_UNIT:-}
+POLL=${TAILREMOTE_X11_POLL:-3}
+child=""
+
+log() { printf '[x11-follow] %s\n' "$*" >&2; }
+
+# Print "<display number> <xvfb pid>" for the Xvfb to use, or nothing.
+find_xvfb() {
+    local line num pid best="" fallback=""
+    while read -r line; do
+        num=${line#*/tmp/.X11-unix/X}
+        num=${num%% *}
+        pid=${line##*pid=}
+        pid=${pid%%,*}
+        [[ $num =~ ^[0-9]+$ && $pid =~ ^[0-9]+$ ]] || continue
+        [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == Xvfb ]] || continue
+        [[ -O "/proc/$pid" ]] || continue
+        if [[ -n $UNIT ]] && grep -q "/${UNIT}\$" "/proc/$pid/cgroup" 2>/dev/null; then
+            best="$num $pid"
+        elif [[ -z $fallback ]]; then
+            fallback="$num $pid"
+        fi
+    done < <(ss -xlpH 2>/dev/null | grep -E ' /tmp/\.X11-unix/X[0-9]+ .*\("Xvfb",pid=[0-9]+')
+    if [[ -n $best ]]; then echo "$best"; elif [[ -n $fallback ]]; then echo "$fallback"; fi
+}
+
+stop_child() {
+    if [[ -n $child ]] && kill -0 "$child" 2>/dev/null; then
+        kill -TERM "$child" 2>/dev/null
+        for _ in $(seq 1 50); do kill -0 "$child" 2>/dev/null || break; sleep 0.1; done
+        kill -KILL "$child" 2>/dev/null
+        wait "$child" 2>/dev/null
+    fi
+    child=""
+}
+
+trap 'stop_child; exit 0' TERM INT
+
+waiting=0
+while :; do
+    read -r num pid <<<"$(find_xvfb)"
+    if [[ -z ${num:-} ]]; then
+        [[ $waiting -eq 0 ]] && log "no Xvfb found yet; waiting"
+        waiting=1
+        sleep "$POLL"
+        continue
+    fi
+    waiting=0
+    log "using DISPLAY=:$num (Xvfb pid $pid)"
+    DISPLAY=":$num" WAYLAND_DISPLAY="" TAILREMOTE_BACKEND=x11 "$BIN" up "$@" &
+    child=$!
+    while kill -0 "$child" 2>/dev/null; do
+        sleep "$POLL" &
+        wait $! 2>/dev/null
+        if ! kill -0 "$pid" 2>/dev/null; then
+            log "Xvfb pid $pid is gone; restarting the host"
+            break
+        fi
+        read -r _ cur <<<"$(find_xvfb)"
+        if [[ -n ${cur:-} && $cur != "$pid" ]]; then
+            log "Xvfb changed to pid $cur; restarting the host"
+            break
+        fi
+    done
+    stop_child
+    sleep 2
+done
