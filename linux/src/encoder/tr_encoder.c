@@ -4,6 +4,7 @@
 
 #include "tr_encoder.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -25,6 +26,17 @@ extern const char *tr_vaapi_backend_name(const void *ctx);
 extern void tr_vaapi_destroy(void *ctx);
 extern bool tr_vaapi_supports_hevc(void);
 extern bool tr_vaapi_probe(bool *has_h264, bool *has_hevc, char *vendor_out, size_t vendor_cap);
+#endif
+
+#ifdef TAILREMOTE_HAS_OPENH264
+/* Software H.264 fallback (tr_encoder_openh264.c) */
+extern void *tr_openh264_create(const tr_encoder_cfg_t *cfg, tr_packet_cb on_pkt, void *userdata);
+extern int tr_openh264_encode(void *ctx, const tr_frame_t *frame, bool force_idr);
+extern int tr_openh264_set_bitrate(void *ctx, uint32_t bitrate_bps);
+extern const char *tr_openh264_backend_name(const void *ctx);
+extern void tr_openh264_destroy(void *ctx);
+extern bool tr_openh264_supports_hevc(void);
+extern bool tr_openh264_probe(bool *has_h264, bool *has_hevc);
 #endif
 
 typedef struct tr_encoder_ops {
@@ -56,10 +68,25 @@ static const tr_encoder_ops_t k_vaapi_ops = {
 };
 #endif
 
+#ifdef TAILREMOTE_HAS_OPENH264
+static const tr_encoder_ops_t k_openh264_ops = {
+    .create        = tr_openh264_create,
+    .encode        = tr_openh264_encode,
+    .set_bitrate   = tr_openh264_set_bitrate,
+    .backend_name  = tr_openh264_backend_name,
+    .destroy       = tr_openh264_destroy,
+    .supports_hevc = tr_openh264_supports_hevc,
+};
+#endif
+
+/* Hardware first; the software encoder is the last resort. */
 static const tr_encoder_ops_t *const k_backends[] = {
     &k_nvenc_ops,
 #ifdef TAILREMOTE_HAS_VAAPI
     &k_vaapi_ops,
+#endif
+#ifdef TAILREMOTE_HAS_OPENH264
+    &k_openh264_ops,
 #endif
 };
 
@@ -136,6 +163,13 @@ void tr_encoder_probe(tr_encoder_probe_t *out) {
 #ifdef TAILREMOTE_HAS_VAAPI
     if (tr_vaapi_probe(&out->h264, &out->hevc, out->vendor, sizeof(out->vendor))) {
         out->backend = "vaapi";
+        return;
+    }
+#endif
+#ifdef TAILREMOTE_HAS_OPENH264
+    if (tr_openh264_probe(&out->h264, &out->hevc)) {
+        out->backend = "openh264";
+        snprintf(out->vendor, sizeof(out->vendor), "software");
         return;
     }
 #endif

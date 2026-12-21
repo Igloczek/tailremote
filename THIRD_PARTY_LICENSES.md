@@ -14,6 +14,7 @@ TailRemote links against the following third-party open-source library:
 
 ### Optional System Libraries Loaded at Run Time (Not Bundled)
 
+- **OpenH264** (Linux, BSD-2-Clause, https://github.com/cisco/openh264): software H.264 encoder fallback for hosts without NVENC or VA-API. Only its headers are used at build time (`-DTAILREMOTE_OPENH264=ON`); the system library is opened with `dlopen` when present.
 - **libX11, libXext, libXtst, libXrandr, libXfixes, libXdamage** (Linux, MIT/X11): linked only by the optional X11 backend (`-DTAILREMOTE_X11=ON`).
 
 ### Ported Code
