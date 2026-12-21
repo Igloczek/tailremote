@@ -34,3 +34,6 @@ const tr_display_alt_ops_t *tr_display_portal_ops(void);
 /* Ops for the active desktop backend, or NULL for the built-in Hyprland path. */
 const tr_capture_alt_ops_t *tr_capture_alt_active(void);
 const tr_display_alt_ops_t *tr_display_alt_active(void);
+
+/* True when the active alternate backend is the xdg-desktop-portal one. */
+bool tr_portal_backend_active(void);

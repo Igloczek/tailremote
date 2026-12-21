@@ -514,7 +514,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
 
     /* API Routes */
 #ifdef TAILREMOTE_HAS_PORTAL
-    if (!local && tr_display_alt_active() && !strcmp(req->method, "POST") &&
+    if (!local && tr_portal_backend_active() && !strcmp(req->method, "POST") &&
         !strcmp(req->path, "/api/screen-share")) {
         tr_portal_request_async();
         tr_host_handle_status(host, conn, req, is_direct_req);

@@ -1,5 +1,8 @@
 #include "tr_input.h"
 #include "tr_proc.h"
+#ifdef TAILREMOTE_HAS_X11
+#include "x11/tr_x11.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -119,6 +122,9 @@ static bool mime_list_contains(const char *list, const char *target) {
 }
 
 int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_t *len_out) {
+#ifdef TAILREMOTE_HAS_X11
+    if (tr_x11_selected()) return tr_x11_clipboard_read(mime_out, mime_cap, data_out, len_out);
+#endif
     if (!data_out || !len_out) {
         return -1;
     }
@@ -190,6 +196,9 @@ int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_
 }
 
 int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len) {
+#ifdef TAILREMOTE_HAS_X11
+    if (tr_x11_selected()) return tr_x11_clipboard_write(mime, data, len);
+#endif
     if (!data && len > 0) {
         return -1;
     }

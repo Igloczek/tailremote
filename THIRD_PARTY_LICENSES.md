@@ -12,6 +12,14 @@ TailRemote links against the following third-party open-source library:
 
 - **Virtual Display Driver** (Windows, MIT, https://github.com/VirtualDrivers/Virtual-Display-Driver): optionally downloaded and installed on demand when the user enables virtual displays.
 
+### Optional System Libraries Loaded at Run Time (Not Bundled)
+
+- **libX11, libXext, libXtst, libXrandr, libXfixes, libXdamage** (Linux, MIT/X11): linked only by the optional X11 backend (`-DTAILREMOTE_X11=ON`).
+
+### Ported Code
+
+- `linux/src/x11/` is ported from the X11 backend of **tailremote-x11** by Constantin Kryachko (https://github.com/algorithmspatterns/tailremote-x11, commit 27180c57 "Add X11 backend for the Linux host"), licensed under AGPL-3.0 like TailRemote.
+
 ### Test & Benchmark Dependencies (Not Bundled in Releases)
 
 - **WebRTC (`stasel/WebRTC` & `RTCAudioDeviceSupport`)** (macOS tests only, BSD-3-Clause, https://github.com/stasel/WebRTC): used solely by `MediaTransportTests` as a reference receiver (see [macos/Sources/RTCAudioDeviceSupport/LICENSE](macos/Sources/RTCAudioDeviceSupport/LICENSE)).

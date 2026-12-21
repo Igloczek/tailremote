@@ -1,6 +1,9 @@
 #include "portal/tr_portal.h"
 #include "tr_host_internal.h"
 #include "capture/tr_capture_alt.h"
+#ifdef TAILREMOTE_HAS_X11
+#include "x11/tr_x11.h"
+#endif
 #include "tr_settings.h"
 #include "wol/tr_wol.h"
 
@@ -56,8 +59,14 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     pthread_mutex_lock(&host->mu);
     tr_jb_kv_str(&jb, "name", host->hostname);
     tr_jb_kv_str(&jb, "platform", "linux");
+#ifdef TAILREMOTE_HAS_X11
+    if (tr_x11_selected()) {
+        tr_jb_kv_str(&jb, "backend", "x11");
+        tr_jb_kv_str(&jb, "xDisplay", getenv("DISPLAY") ? getenv("DISPLAY") : "");
+    }
+#endif
 #ifdef TAILREMOTE_HAS_PORTAL
-    if (tr_display_alt_active() && !local)
+    if (tr_portal_backend_active() && !local)
         tr_jb_kv_bool(&jb, "screenShareOnDemand", true);
     if (awaiting_consent) tr_jb_kv_bool(&jb, "awaitingScreenConsent", true);
 #endif

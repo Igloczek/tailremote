@@ -6,6 +6,9 @@
 #include "tr_omarchy.h"
 #include "panel/tr_panel.h"
 #include "tr_tailscale.h"
+#ifdef TAILREMOTE_HAS_X11
+#include "x11/tr_x11.h"
+#endif
 
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -276,6 +279,16 @@ static void print_local_diagnostics(void) {
     }
 
     const char *pw_state = probe_pipewire_state();
+#ifdef TAILREMOTE_HAS_X11
+    if (tr_x11_selected()) {
+        const char *x = getenv("DISPLAY");
+        printf("Subsystems: pipewire=%s, backend=x11, DISPLAY=%s, xclip=%s\n",
+               pw_state, (x && x[0]) ? x : "unset",
+               has_executable_in_path("xclip") ? "ok" : "missing");
+        printf("Logs:       journalctl --user -u tailremote-x11.service -n 50 --no-pager\n");
+        return;
+    }
+#endif
     bool has_wl_clip = has_executable_in_path("wl-copy") && has_executable_in_path("wl-paste");
     printf("Subsystems: pipewire=%s, wl-clipboard=%s\n",
            pw_state, has_wl_clip ? "ok" : "missing");
@@ -344,12 +357,20 @@ static const char *detect_platform_tag(const tr_jv_t *status_root) {
         if (tr_jv_is_obj(tr_jv_get(status_root, "omarchy"))) {
             return "linux/omarchy";
         }
+        if (strcmp(tr_jv_str(tr_jv_get(status_root, "backend"), ""), "x11") == 0) {
+            return "linux/x11";
+        }
     } else {
         tr_omarchy_theme_t omarchy;
         if (tr_omarchy_read_theme(&omarchy) && omarchy.detected) {
             return "linux/omarchy";
         }
     }
+#ifdef TAILREMOTE_HAS_X11
+    if (tr_x11_selected()) {
+        return "linux/x11";
+    }
+#endif
     if (detect_hyprland()) {
         return "linux/hyprland";
     }
@@ -383,6 +404,14 @@ static int cmd_status(int argc, char **argv) {
     }
 
     printf("Status:     Running\n");
+#ifdef TAILREMOTE_HAS_X11
+    /* Report the X display the host runs on, also when asked from a shell without DISPLAY. */
+    if (strcmp(tr_jv_str(tr_jv_get(root, "backend"), ""), "x11") == 0) {
+        const char *xd = tr_jv_str(tr_jv_get(root, "xDisplay"), "");
+        if (xd[0]) setenv("DISPLAY", xd, 1);
+        setenv("TAILREMOTE_BACKEND", "x11", 1);
+    }
+#endif
 
     const char *url = tr_jv_str(tr_jv_get(root, "url"), "");
     printf("URL:        %s\n", url[0] ? url : "(unavailable)");

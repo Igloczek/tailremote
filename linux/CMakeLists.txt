@@ -18,6 +18,7 @@ pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
 option(TAILREMOTE_ENABLE_PORTAL "Enable the KDE Wayland portal backend when dependencies exist" ON)
+option(TAILREMOTE_X11 "Add the X11 backend (XShm/XDamage/XFixes/XTest/XRandR) for X servers such as Xvfb" OFF)
 
 set(TR_WL_GENERATED_HDRS "")
 set(TR_WL_GENERATED_SRCS "")
@@ -193,6 +194,17 @@ target_link_libraries(tailremote PRIVATE
   pthread
   m
 )
+if(TAILREMOTE_X11)
+  pkg_check_modules(X11LIBS REQUIRED IMPORTED_TARGET x11 xext xtst xrandr xfixes xdamage)
+  target_sources(tailremote PRIVATE
+    src/x11/tr_x11_capture.c
+    src/x11/tr_x11_input.c
+    src/x11/tr_x11_clipboard.c
+  )
+  target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_X11=1)
+  target_link_libraries(tailremote PRIVATE PkgConfig::X11LIBS)
+endif()
+
 if(PIPEWIRE_FOUND)
   if(TAILREMOTE_ENABLE_PORTAL)
     pkg_check_modules(SYSTEMD QUIET IMPORTED_TARGET libsystemd)
