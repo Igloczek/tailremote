@@ -749,6 +749,11 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "up") == 0) {
         return cmd_up(argc - 2, argv + 2);
     }
+#ifdef TAILREMOTE_HAS_X11
+    if (strcmp(argv[1], "x11-placeholder") == 0) {
+        return tr_x11_placeholder_main(argc - 2, argv + 2);
+    }
+#endif
     fprintf(stderr, "Unknown command: %s\n\n", argv[1]);
     print_help();
     return 1;

@@ -22,8 +22,8 @@ if [[ ${SKIP_APT:-0} != 1 ]]; then
     sudo apt-get install -y -q \
         cmake ninja-build gcc pkg-config libssl-dev \
         libwayland-dev wayland-protocols libpipewire-0.3-dev libsystemd-dev \
-        libx11-dev libxext-dev libxtst-dev libxrandr-dev libxfixes-dev libxdamage-dev \
-        libopenh264-dev xclip
+        libx11-dev libxext-dev libxtst-dev libxrandr-dev libxfixes-dev libxdamage-dev libxft-dev \
+        libopenh264-dev xclip xvfb fonts-dejavu-core
 fi
 
 cmake -S "$REPO/linux" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILREMOTE_X11=ON

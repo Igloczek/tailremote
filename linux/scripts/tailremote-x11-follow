@@ -2,44 +2,89 @@
 # Run `tailremote up` on the display of a running Xvfb and follow it.
 #
 # Some programs start their own Xvfb on a free display number (for example
-# with -displayfd), so the number is not known in advance and changes when
-# the Xvfb is restarted. This script finds the Xvfb that the current user
-# runs, starts the host with DISPLAY set to it, and restarts the host when
-# that Xvfb goes away or another one replaces it. Without an Xvfb it waits.
+# with -displayfd), and only when they need it, so the number is not known in
+# advance and there may be no Xvfb at all for a while (for example after a
+# reboot). This script:
+#   - finds the Xvfb that the current user runs (with TAILREMOTE_X11_UNIT set,
+#     only one inside that systemd unit's cgroup) and starts the host with
+#     DISPLAY set to it;
+#   - while there is none, runs its own placeholder Xvfb with a notice from
+#     `tailremote x11-placeholder`, so the viewer URL always answers;
+#   - restarts the host on the right display when the Xvfb appears, exits or
+#     is replaced.
 #
 # Environment:
-#   TAILREMOTE_BIN        host binary (default: tailremote from PATH)
-#   TAILREMOTE_X11_UNIT   prefer an Xvfb in this systemd unit's cgroup
-#                         (for example iglo.code.service)
-#   TAILREMOTE_X11_POLL   seconds between checks (default 3)
+#   TAILREMOTE_BIN          host binary (default: tailremote from PATH)
+#   TAILREMOTE_X11_UNIT     only use an Xvfb in this systemd unit's cgroup
+#                           (for example iglo.code.service)
+#   TAILREMOTE_X11_POLL     seconds between checks (default 3)
+#   TAILREMOTE_X11_PLACEHOLDER=0   wait without a placeholder screen
+#   TAILREMOTE_X11_PLACEHOLDER_SIZE  placeholder screen size (default 1920x1080)
 # Arguments are passed on to `tailremote up`.
 set -u
 
 BIN=${TAILREMOTE_BIN:-tailremote}
 UNIT=${TAILREMOTE_X11_UNIT:-}
 POLL=${TAILREMOTE_X11_POLL:-3}
+PLACEHOLDER=${TAILREMOTE_X11_PLACEHOLDER:-1}
+PH_SIZE=${TAILREMOTE_X11_PLACEHOLDER_SIZE:-1920x1080}
 child=""
+ph_xvfb=""
+ph_notice=""
+ph_num=""
 
 log() { printf '[x11-follow] %s\n' "$*" >&2; }
 
 # Print "<display number> <xvfb pid>" for the Xvfb to use, or nothing.
+# The placeholder Xvfb is never returned.
 find_xvfb() {
-    local line num pid best="" fallback=""
+    local line num pid
     while read -r line; do
         num=${line#*/tmp/.X11-unix/X}
         num=${num%% *}
         pid=${line##*pid=}
         pid=${pid%%,*}
         [[ $num =~ ^[0-9]+$ && $pid =~ ^[0-9]+$ ]] || continue
+        [[ $pid != "$ph_xvfb" ]] || continue
         [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == Xvfb ]] || continue
         [[ -O "/proc/$pid" ]] || continue
-        if [[ -n $UNIT ]] && grep -q "/${UNIT}\$" "/proc/$pid/cgroup" 2>/dev/null; then
-            best="$num $pid"
-        elif [[ -z $fallback ]]; then
-            fallback="$num $pid"
+        if [[ -n $UNIT ]]; then
+            grep -q "/${UNIT}\$" "/proc/$pid/cgroup" 2>/dev/null || continue
         fi
+        echo "$num $pid"
+        return
     done < <(ss -xlpH 2>/dev/null | grep -E ' /tmp/\.X11-unix/X[0-9]+ .*\("Xvfb",pid=[0-9]+')
-    if [[ -n $best ]]; then echo "$best"; elif [[ -n $fallback ]]; then echo "$fallback"; fi
+}
+
+start_placeholder() {
+    [[ -n $ph_xvfb ]] && kill -0 "$ph_xvfb" 2>/dev/null && return 0
+    local tmp
+    tmp=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tailremote-ph.XXXXXX") || return 1
+    Xvfb -displayfd 3 -nolisten tcp -noreset -screen 0 "${PH_SIZE}x24" 3>"$tmp" 2>/dev/null &
+    ph_xvfb=$!
+    for _ in $(seq 1 50); do
+        ph_num=$(tr -dc '0-9' <"$tmp")
+        [[ -n $ph_num ]] && break
+        kill -0 "$ph_xvfb" 2>/dev/null || break
+        sleep 0.1
+    done
+    rm -f "$tmp"
+    if [[ -z $ph_num ]]; then
+        log "could not start the placeholder Xvfb"
+        stop_placeholder
+        return 1
+    fi
+    DISPLAY=":$ph_num" "$BIN" x11-placeholder &
+    ph_notice=$!
+    log "placeholder screen on DISPLAY=:$ph_num (Xvfb pid $ph_xvfb)"
+}
+
+stop_placeholder() {
+    [[ -n $ph_notice ]] && kill -TERM "$ph_notice" 2>/dev/null && wait "$ph_notice" 2>/dev/null
+    [[ -n $ph_xvfb ]] && kill -TERM "$ph_xvfb" 2>/dev/null && wait "$ph_xvfb" 2>/dev/null
+    ph_notice=""
+    ph_xvfb=""
+    ph_num=""
 }
 
 stop_child() {
@@ -47,21 +92,31 @@ stop_child() {
         kill -TERM "$child" 2>/dev/null
         for _ in $(seq 1 50); do kill -0 "$child" 2>/dev/null || break; sleep 0.1; done
         kill -KILL "$child" 2>/dev/null
-        wait "$child" 2>/dev/null
     fi
+    [[ -n $child ]] && wait "$child" 2>/dev/null
     child=""
 }
 
-trap 'stop_child; exit 0' TERM INT
+trap 'stop_child; stop_placeholder; exit 0' TERM INT
 
 waiting=0
 while :; do
+    num="" pid=""
     read -r num pid <<<"$(find_xvfb)"
-    if [[ -z ${num:-} ]]; then
-        [[ $waiting -eq 0 ]] && log "no Xvfb found yet; waiting"
-        waiting=1
-        sleep "$POLL"
-        continue
+    placeholder=0
+    if [[ -z $num ]]; then
+        if [[ $PLACEHOLDER == 1 ]] && start_placeholder; then
+            num=$ph_num
+            pid=$ph_xvfb
+            placeholder=1
+        else
+            [[ $waiting -eq 0 ]] && log "no Xvfb found yet; waiting"
+            waiting=1
+            sleep "$POLL"
+            continue
+        fi
+    else
+        stop_placeholder
     fi
     waiting=0
     log "using DISPLAY=:$num (Xvfb pid $pid)"
@@ -74,12 +129,17 @@ while :; do
             log "Xvfb pid $pid is gone; restarting the host"
             break
         fi
+        cur=""
         read -r _ cur <<<"$(find_xvfb)"
-        if [[ -n ${cur:-} && $cur != "$pid" ]]; then
+        if [[ $placeholder == 1 && -n $cur ]]; then
+            log "Xvfb pid $cur appeared; leaving the placeholder"
+            break
+        fi
+        if [[ $placeholder == 0 && -n $cur && $cur != "$pid" ]]; then
             log "Xvfb changed to pid $cur; restarting the host"
             break
         fi
     done
     stop_child
-    sleep 2
+    sleep 1
 done

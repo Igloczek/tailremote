@@ -196,11 +196,12 @@ target_link_libraries(tailremote PRIVATE
   m
 )
 if(TAILREMOTE_X11)
-  pkg_check_modules(X11LIBS REQUIRED IMPORTED_TARGET x11 xext xtst xrandr xfixes xdamage)
+  pkg_check_modules(X11LIBS REQUIRED IMPORTED_TARGET x11 xext xtst xrandr xfixes xdamage xft)
   target_sources(tailremote PRIVATE
     src/x11/tr_x11_capture.c
     src/x11/tr_x11_input.c
     src/x11/tr_x11_clipboard.c
+    src/x11/tr_x11_placeholder.c
   )
   target_compile_definitions(tailremote PRIVATE TAILREMOTE_HAS_X11=1)
   target_link_libraries(tailremote PRIVATE PkgConfig::X11LIBS)

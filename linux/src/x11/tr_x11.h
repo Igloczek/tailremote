@@ -29,3 +29,6 @@ const tr_input_alt_ops_t *tr_input_x11_ops(void);
 
 int tr_x11_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_t *len_out);
 int tr_x11_clipboard_write(const char *mime, const uint8_t *data, size_t len);
+
+/* `tailremote x11-placeholder`: full-screen notice shown while the real screen is missing. */
+int tr_x11_placeholder_main(int argc, char **argv);
